@@ -295,7 +295,7 @@ class AttendanceController extends Controller
 
                 if ($eventType === AttendanceEvent::CLOCK_OUT) {
                     // Shift yang masih menunggu Clock Out (termasuk lembur lewat tengah malam) menjadi acuan tanggal kerja.
-                    // Development: Clock Out ulang mewarisi snapshot/tanggal kerja dari Clock Out terakhir shift yang sama.
+                    // Clock Out ulang mewarisi snapshot/tanggal kerja dari Clock Out terakhir shift yang sama.
                     $pairedClockIn = app(AttendanceActionStateService::class)->clockOutTarget($user->id, $occurredAt)
                         ?? ($isRemote ? null : app(AttendanceActionStateService::class)->reClockOut($user->id, $occurredAt)['anchor'] ?? null);
 
@@ -428,8 +428,7 @@ class AttendanceController extends Controller
     }
 
     /**
-     * Event yang menahan submit. Development + Clock Out ulang pada shift yang sudah punya Clock Out:
-     * aturan jeda dari AttendanceActionStateService::reClockOut() (sama dengan tombol). Selain itu cooldown existing.
+     * Untuk Clock Out ulang, pakai jeda yang sama dengan tombol. Aksi lain memakai jeda absensi reguler.
      */
     private function blockingEvent(int $userId, string $eventType, bool $isRemote, Carbon $now): ?AttendanceEvent
     {

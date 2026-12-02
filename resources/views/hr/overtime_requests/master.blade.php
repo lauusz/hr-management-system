@@ -699,6 +699,9 @@
         .section-subtitle { margin: 0; font-size: 0.8125rem; color: var(--text-muted, #6B7280); font-weight: 500; line-height: 1.35; }
         .icon-navy { background: rgba(10, 61, 98, 0.08); color: var(--primary-dark, #0A3D62); }
 
+        /* Label .sr-only (header Aksi) diposisikan absolut; ancestor relatif menjaganya di area hasil, bukan memanjangkan scroll halaman. */
+        [data-overtime-results] { position: relative; }
+
         .sr-only {
             position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
             overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;

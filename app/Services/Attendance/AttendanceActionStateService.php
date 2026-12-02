@@ -73,7 +73,7 @@ class AttendanceActionStateService
 
     private function reClockOutEnabled(): bool
     {
-        return app()->environment('local', 'development');
+        return app()->environment('local', 'development', 'production');
     }
 
     private function reClockOutFor(array $instance): ?array
@@ -137,7 +137,7 @@ class AttendanceActionStateService
         $clockIn = $selected['events']->where('event_type', AttendanceEvent::CLOCK_IN)->sortBy('occurred_at')->first();
 
         if ($clockOut) {
-            // Development: Clock Out ulang aktif lagi setelah jeda dari Clock Out terakhir; produksi tetap tercatat sampai jendela berikutnya.
+            // Clock Out ulang aktif lagi setelah jeda dari Clock Out terakhir.
             if ($this->reClockOutEnabled() && ($re = $this->reClockOutFor($selected))) {
                 if ($now->gte($re['enable_at'])) {
                     // reclock_out: Blade tidak boleh menempelkan cooldown 15 menit pada tombol ini.
