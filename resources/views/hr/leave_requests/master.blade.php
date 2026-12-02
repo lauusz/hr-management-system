@@ -606,6 +606,23 @@
                 elEvidence.replaceChildren();
                 if (Array.isArray(data.evidence) && data.evidence.length > 0) {
                     data.evidence.forEach((file) => {
+                        if (file.is_image) {
+                            // Foto: thumbnail yang membuka image viewer layout (zoom/rotasi/tutup sama dengan halaman Detail).
+                            const label = file.name || 'Bukti Izin';
+                            const button = document.createElement('button');
+                            button.type = 'button';
+                            button.className = 'lm-evidence-thumb';
+                            button.dataset.imageViewerSrc = file.url;
+                            button.dataset.imageViewerAlt = label;
+                            button.setAttribute('aria-label', 'Lihat foto ' + label);
+                            const img = document.createElement('img');
+                            img.src = file.url;
+                            img.alt = label;
+                            button.append(img);
+                            elEvidence.append(button);
+                            return;
+                        }
+
                         const link = document.createElement('a');
                         link.href = file.url;
                         link.target = '_blank';
@@ -656,7 +673,8 @@
             });
 
             document.addEventListener('keydown', function (event) {
-                if (event.key === 'Escape' && !modal.hidden) {
+                // Saat fullscreen foto terbuka, Escape hanya menutup viewer; modal Detail tetap terbuka.
+                if (event.key === 'Escape' && !modal.hidden && document.getElementById('projectImageViewer')?.hidden !== false) {
                     closeModal();
                     return;
                 }
@@ -969,6 +987,12 @@
             max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         }
         .lm-evidence-chip:hover { background: rgba(20, 93, 160, 0.12); }
+        .lm-evidence-thumb {
+            width: 96px; height: 96px; padding: 0; overflow: hidden; cursor: zoom-in;
+            border-radius: 8px; border: 1px solid rgba(20, 93, 160, 0.18); background: rgba(20, 93, 160, 0.06);
+        }
+        .lm-evidence-thumb:hover, .lm-evidence-thumb:focus-visible { border-color: var(--primary); }
+        .lm-evidence-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
         .lm-modal__footer {
             display: flex; align-items: center; justify-content: flex-end; gap: 8px;
