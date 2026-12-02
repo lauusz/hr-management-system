@@ -35,9 +35,11 @@ class OvertimeApprovalController extends Controller
         return view('overtime_approvals.show', compact('overtimeRequest'));
     }
 
-    public function approve(OvertimeRequest $overtimeRequest, OvertimeApprovalService $service)
+    public function approve(Request $request, OvertimeRequest $overtimeRequest, OvertimeApprovalService $service)
     {
-        return $this->decide($overtimeRequest, $service, 'APPROVE');
+        $data = $request->validate(...OvertimeApprovalService::noteRules('approval_note', 'Keterangan persetujuan'));
+
+        return $this->decide($overtimeRequest, $service, 'APPROVE', $data['approval_note']);
     }
 
     public function reject(Request $request, OvertimeRequest $overtimeRequest, OvertimeApprovalService $service)

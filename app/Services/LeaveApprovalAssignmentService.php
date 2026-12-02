@@ -96,6 +96,30 @@ class LeaveApprovalAssignmentService
             && (int) $initialApprover->id === (int) $actor->id;
     }
 
+    /**
+     * Pengajuan "approval final satu tahap": approver tahap awal efektif pemohon (urutan initialApproverFor)
+     * adalah akun yang dikonfigurasi (app.leave_single_stage_approver_id).
+     */
+    public function isSingleStageFinal(LeaveRequest $leave): bool
+    {
+        $approverId = (int) config('app.leave_single_stage_approver_id');
+        $applicant = $this->applicantFor($leave);
+
+        if ($approverId <= 0 || $applicant === null || (int) $applicant->id === $approverId) {
+            return false;
+        }
+
+        return (int) $this->initialApproverFor($applicant)?->id === $approverId;
+    }
+
+    /** Hanya akun tersebut yang boleh memutuskan final pengajuan dalam cakupan, dari PENDING_SUPERVISOR atau PENDING_HR. */
+    public function canFinalizeSingleStage(User $actor, LeaveRequest $leave): bool
+    {
+        return in_array($leave->status, [LeaveRequest::PENDING_SUPERVISOR, LeaveRequest::PENDING_HR], true)
+            && (int) $actor->id === (int) config('app.leave_single_stage_approver_id')
+            && $this->isSingleStageFinal($leave);
+    }
+
     public function queryVisibleTo(User $viewer): Builder
     {
         $query = LeaveRequest::query();
@@ -244,7 +268,9 @@ class LeaveApprovalAssignmentService
             return null;
         }
 
-        return User::find($applicant->direct_supervisor_id);
+        return $applicant->relationLoaded('directSupervisor')
+            ? $applicant->directSupervisor
+            : User::find($applicant->direct_supervisor_id);
     }
 
     private function validManager(User $applicant): ?User
@@ -253,7 +279,9 @@ class LeaveApprovalAssignmentService
             return null;
         }
 
-        return User::find($applicant->manager_id);
+        return $applicant->relationLoaded('manager')
+            ? $applicant->manager
+            : User::find($applicant->manager_id);
     }
 
     private function isHrdApplicant(User $applicant): bool

@@ -14,6 +14,7 @@
     </x-slot>
 
     @php
+        $formatReportDays = fn ($value) => str_replace('.', ',', (string) $value);
         $months = [
             1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
             5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
@@ -76,7 +77,7 @@
             $empReport = $report[$emp->id] ?? [];
             $rowSum = 0;
             foreach ($totals as $catKey => $val) {
-                $c = count($empReport[$catKey] ?? []);
+                $c = \App\Services\Attendance\MonthlyAttendanceReportService::categoryTotal($catKey, $empReport[$catKey] ?? []);
                 $totals[$catKey] += $c;
                 $rowSum += $c;
             }
@@ -219,7 +220,7 @@
                     </span>
                     <span class="report-kpi-item">
                         <span class="report-kpi-dot report-kpi-dot--primary"></span>
-                        Total Cuti/Izin/Sakit: <strong>{{ $totalLeaveAndPermit }}</strong>
+                        Total Cuti/Izin/Sakit: <strong>{{ $formatReportDays($totalLeaveAndPermit) }}</strong>
                     </span>
                 </div>
                 <div class="report-legend">
@@ -262,7 +263,7 @@
                                     $isIncomplete = (bool) ($empReport['incomplete'] ?? false);
                                     $rowTotal = 0;
                                     foreach ($totals as $catKey => $unused) {
-                                        $rowTotal += count($empReport[$catKey] ?? []);
+                                        $rowTotal += \App\Services\Attendance\MonthlyAttendanceReportService::categoryTotal($catKey, $empReport[$catKey] ?? []);
                                     }
                                     $hasRecords = $rowTotal > 0 || $isIncomplete;
                                     $ptName = $item->profile?->pt?->name;
@@ -286,7 +287,7 @@
                                         @php
                                             $category = $col['key'];
                                             $tone = $col['tone'];
-                                            $count = $category ? count($empReport[$category] ?? []) : null;
+                                            $count = $category ? \App\Services\Attendance\MonthlyAttendanceReportService::categoryTotal($category, $empReport[$category] ?? []) : null;
                                         @endphp
                                         <td class="report-cell {{ $category === null ? 'report-cell-muted' : '' }}">
                                             @if($category === null)
@@ -297,7 +298,7 @@
                                                     class="report-detail-button report-detail-button--{{ $tone }}"
                                                     data-report-url="{{ route('hr.reports.attendance.detail', ['employee' => $item->id, 'month' => $month, 'year' => $year, 'category' => $category]) }}"
                                                     data-report-count="{{ $count }}"
-                                                    aria-label="Rincian {{ $category }} {{ $item->name }}">{{ $count }}</button>
+                                                    aria-label="Rincian {{ $category }} {{ $item->name }}">{{ $formatReportDays($count) }}</button>
                                             @else
                                                 <span class="report-zero">0</span>
                                             @endif
@@ -331,7 +332,7 @@
                                         @if($catKey === null)
                                             <span class="report-dash">—</span>
                                         @else
-                                            <span class="{{ $colSum > 0 ? 'report-total-num' : 'report-zero' }}">{{ $colSum }}</span>
+                                            <span class="{{ $colSum > 0 ? 'report-total-num' : 'report-zero' }}">{{ $formatReportDays($colSum) }}</span>
                                         @endif
                                     </td>
                                 @endforeach
@@ -358,6 +359,8 @@
             <div class="report-modal-body" id="report-modal-body" aria-live="polite"></div>
         </section>
     </div>
+
+    @include('hr._master_ajax')
 
     <style>
         /* ========================================== */
@@ -419,6 +422,21 @@
         [data-report-results].is-loading {
             opacity: 0.6;
             pointer-events: none;
+        }
+        /* Loader di tengah viewport (tanpa backdrop, tidak menangkap klik); di bawah modal rincian (z-index 9999). */
+        .mx-loader.report-page-loader {
+            position: fixed;
+            inset: auto;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: auto;
+            max-width: calc(100vw - 32px);
+            padding: 0;
+            background: transparent;
+            border-radius: 0;
+            pointer-events: none;
+            z-index: 1000;
         }
         .report-errors {
             display: flex;
@@ -1324,27 +1342,69 @@
             let searchTimer;
             let searchRequest;
 
-            const loadReportResults = async () => {
+            // Indikator loading di tengah viewport; hanya untuk pemuatan hasil, tidak dipakai modal rincian.
+            const reportStatus = document.createElement('div');
+            reportStatus.className = 'mx-sr-only';
+            reportStatus.setAttribute('role', 'status');
+            document.body.append(reportStatus);
+            let reportLoader = null;
+
+            const setReportLoading = (on) => {
+                resultsContainer.classList.toggle('is-loading', on);
+                resultsContainer.setAttribute('aria-busy', String(on));
+                reportStatus.textContent = on ? 'Memuat rekap kehadiran…' : '';
+                if (on && !reportLoader) {
+                    reportLoader = document.createElement('div');
+                    reportLoader.className = 'mx-loader report-page-loader';
+                    reportLoader.setAttribute('aria-hidden', 'true');
+                    reportLoader.innerHTML = '<span class="mx-loader__box"><span class="mx-spinner"></span><span>Memuat rekap kehadiran…</span></span>';
+                    document.body.append(reportLoader);
+                } else if (!on && reportLoader) {
+                    reportLoader.remove();
+                    reportLoader = null;
+                }
+            };
+
+            // Salin nilai filter dari form respons server (dipakai saat Reset / pindah periode).
+            const syncFilterForm = (doc) => {
+                const nextForm = doc.getElementById('reportFilterForm');
+                if (!nextForm) return;
+                Array.from(filterForm.elements).forEach((control) => {
+                    if (control.name && nextForm.elements[control.name]) control.value = nextForm.elements[control.name].value;
+                });
+            };
+
+            // Satu jalur pemuatan untuk pencarian, Terapkan, Reset, dan pindah periode.
+            // options.live: pencarian otomatis (gagal: hanya log); selain itu gagal: buka halaman biasa.
+            const loadReportResults = async (targetUrl = null, options = {}) => {
                 if (!filterForm || !resultsContainer) return;
-                const url = new URL(filterForm.action, window.location.origin);
-                const params = new URLSearchParams(new FormData(filterForm));
-                url.search = params.toString();
+                clearTimeout(searchTimer);
+                let url = targetUrl;
+                if (!url) {
+                    url = new URL(filterForm.action, window.location.origin);
+                    url.search = new URLSearchParams(new FormData(filterForm)).toString();
+                }
 
                 searchRequest?.abort();
                 const currentRequest = new AbortController();
                 searchRequest = currentRequest;
-                resultsContainer.classList.add('is-loading');
-                resultsContainer.setAttribute('aria-busy', 'true');
+                setReportLoading(true);
 
                 try {
                     const response = await fetch(url, {
                         headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                        credentials: 'same-origin',
                         signal: currentRequest.signal,
                     });
+                    if (response.status === 401 || response.status === 419 || response.redirected) {
+                        if (searchRequest === currentRequest) window.location.assign(url);
+                        return;
+                    }
                     if (!response.ok) throw new Error('Pencarian karyawan gagal');
 
                     const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
                     if (searchRequest !== currentRequest) return; // hasil lama tidak boleh menimpa hasil terbaru
+                    if (!doc.querySelector('[data-report-results]')) throw new Error('Respons tidak lengkap');
                     ['[data-report-results]', '[data-report-reset-wrap]'].forEach((selector) => {
                         const currentEl = document.querySelector(selector);
                         const nextEl = doc.querySelector(selector);
@@ -1352,21 +1412,42 @@
                             currentEl.replaceChildren(...Array.from(nextEl.childNodes));
                         }
                     });
+                    if (options.syncForm) syncFilterForm(doc);
 
                     window.history.replaceState(null, '', url);
                 } catch (error) {
-                    if (error.name !== 'AbortError') console.error(error);
+                    if (error.name === 'AbortError') return;
+                    console.error(error);
+                    if (!options.live && searchRequest === currentRequest) window.location.assign(url);
                 } finally {
-                    if (searchRequest === currentRequest) {
-                        resultsContainer.classList.remove('is-loading');
-                        resultsContainer.setAttribute('aria-busy', 'false');
-                    }
+                    // Request lama yang dibatalkan tidak boleh menutup loading milik request terbaru.
+                    if (searchRequest === currentRequest) setReportLoading(false);
                 }
             };
 
             searchInput?.addEventListener('input', () => {
                 clearTimeout(searchTimer);
-                searchTimer = setTimeout(loadReportResults, 350);
+                searchTimer = setTimeout(() => loadReportResults(null, { live: true }), 350);
+            });
+
+            filterForm?.addEventListener('submit', (event) => {
+                event.preventDefault();
+                loadReportResults();
+            });
+
+            document.addEventListener('click', (event) => {
+                if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                const link = event.target.closest('a.report-btn-reset, a.report-nav-link');
+                if (!link || !link.href || link.target) return;
+                const url = new URL(link.href, window.location.href);
+                if (url.origin !== window.location.origin) return;
+                event.preventDefault();
+                loadReportResults(url, { syncForm: true });
+            });
+
+            // Kembali via bfcache: pastikan tidak ada loader tertinggal.
+            window.addEventListener('pageshow', (event) => {
+                if (event.persisted && resultsContainer) setReportLoading(false);
             });
 
             /* Detail Modal & Quick Row Switch */
@@ -1449,7 +1530,8 @@
                         const formattedBal = Number(data.leave_balance).toLocaleString('id-ID', { maximumFractionDigits: 1 });
                         add(pillsWrap, 'span', `Sisa Cuti: ${formattedBal} Hari`, 'report-modal-balance-pill');
                     }
-                    add(pillsWrap, 'span', `${data.total} Hari`, 'report-modal-total-pill');
+                    const formattedTotal = Number(data.total).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+                    add(pillsWrap, 'span', `${formattedTotal} Hari`, 'report-modal-total-pill');
                     metaBox.append(pillsWrap);
                     body.append(metaBox);
 
@@ -1497,6 +1579,10 @@
                                 }
                             });
 
+                            if (entry.amount !== undefined) {
+                                const formattedAmount = Number(entry.amount).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+                                add(badgesWrap, 'span', `${formattedAmount} hari`, 'report-modal-tag');
+                            }
                             mainCol.append(badgesWrap);
                         }
 

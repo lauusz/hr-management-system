@@ -1,30 +1,39 @@
 <x-app :title="auth()->user()->isHR() ? 'Master Absensi' : 'Absensi Tim'">
 
-    @if(auth()->user()->isHR())
-        <div style="display:flex;justify-content:flex-end;margin-bottom:12px;">
-            <a href="{{ route('hr.attendance-access.index') }}" class="attendance-access-link">Atur Akses Absensi</a>
+    <x-slot name="header">
+        <div class="section-header-inline">
+            <div class="section-icon icon-navy">
+                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+            </div>
+            <div>
+                <h1 class="section-title">{{ auth()->user()->isHR() ? 'Master Absensi' : 'Absensi Tim' }}</h1>
+                <p class="section-subtitle">{{ auth()->user()->isHR() ? 'Riwayat absensi kehadiran seluruh karyawan' : 'Riwayat absensi kehadiran karyawan tim' }}</p>
+            </div>
         </div>
-    @endif
+    </x-slot>
 
     @php
         $hasDateFilter = request()->filled('date_start') || request()->filled('date_end');
         $hasAdvancedFilter = $hasDateFilter;
-        $activeFilterCount = collect([
-            $hasDateFilter ? 'date' : null,
-        ])->filter()->count();
+        $activeFilterCount = $hasDateFilter ? 1 : 0;
+        $rangeValue = ($date_start ?? '') === ($date_end ?? '')
+            ? ($date_start ?? '')
+            : trim(($date_start ?? '').' to '.($date_end ?? ''));
+        $periodStartLabel = ! empty($date_start) ? \Carbon\Carbon::parse($date_start)->translatedFormat('j M Y') : '';
+        $periodEndLabel = ! empty($date_end) ? \Carbon\Carbon::parse($date_end)->translatedFormat('j M Y') : '';
+        $periodDisplay = $periodStartLabel === $periodEndLabel
+            ? $periodStartLabel
+            : trim($periodStartLabel.' – '.$periodEndLabel);
     @endphp
 
-    <div class="attendance-filter-card">
+    {{-- Unified Master Toolbar --}}
+    <div class="att-toolbar">
         <form method="GET" action="{{ route('hr.attendances.index') }}" id="attendance-filter-form">
-            @php
-            $rangeValue = ($date_start ?? '') === ($date_end ?? '')
-                ? ($date_start ?? '')
-                : trim(($date_start ?? '').' to '.($date_end ?? ''));
-            @endphp
-
-            <div class="attendance-search-row">
+            <div class="att-toolbar-row">
                 <div class="attendance-search-input-wrap">
-                    <svg class="attendance-search-icon" width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <svg class="attendance-search-icon" width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                     </svg>
                     <input type="search"
@@ -37,26 +46,35 @@
                         data-attendance-live-search>
                 </div>
 
-                <a href="{{ route('hr.attendances.index') }}" id="attendance-reset" class="attendance-btn-reset" @if(! (($q ?? null) || $hasAdvancedFilter)) hidden @endif>
+                <button type="button" class="attendance-btn-toggle-filter {{ $hasAdvancedFilter ? 'active' : '' }}" onclick="toggleAttendanceFilterPanel()" aria-controls="attendance-filter-panel" aria-expanded="{{ $hasAdvancedFilter ? 'true' : 'false' }}">
                     <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-                    </svg>
-                    Reset
-                </a>
-
-                <button type="button" class="attendance-btn-toggle-filter {{ $hasAdvancedFilter ? 'active' : '' }}" onclick="toggleAttendanceFilterPanel()">
-                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
                     </svg>
                     Filter
                     <span id="attendance-filter-badge" class="attendance-filter-badge" @unless($hasAdvancedFilter) hidden @endunless>{{ $activeFilterCount }}</span>
                 </button>
+
+                <a href="{{ route('hr.attendances.index') }}" id="attendance-reset" class="attendance-btn-reset" @if(! (($q ?? null) || $hasAdvancedFilter)) hidden @endif>
+                    <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                    Reset
+                </a>
+
+                @if(auth()->user()->isHR())
+                    <a href="{{ route('hr.attendance-access.index') }}" class="attendance-access-link">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                        </svg>
+                        Atur Akses Absensi
+                    </a>
+                @endif
             </div>
 
             <div class="attendance-filter-panel" id="attendance-filter-panel" style="{{ $hasAdvancedFilter ? '' : 'display: none;' }}">
                 <div class="attendance-filter-grid">
                     <div class="attendance-filter-group">
-                        <label class="attendance-filter-label">Tanggal</label>
+                        <label class="attendance-filter-label" for="date_range">Rentang Tanggal</label>
                         <input type="text"
                             id="date_range"
                             name="date_range"
@@ -76,121 +94,171 @@
         </form>
     </div>
 
-    <div class="card attendance-results-card" data-attendance-results aria-live="polite" aria-busy="false">
-        <div class="table-wrapper">
-            <table class="custom-table">
-                <thead>
-                    <tr>
-                        <th class="attendance-name-column">Nama Karyawan</th>
-                        <th class="attendance-date-column">Tanggal</th>
-                        <th class="attendance-time-column">Clock In</th>
-                        <th class="attendance-time-column">Clock Out</th>
-                        <th class="attendance-media-column">Bukti Kehadiran</th>
-                        <th class="attendance-action-cell">Aksi</th>
-                    </tr>
-                </thead>
+    <div data-attendance-results aria-live="polite" aria-busy="false">
+        <div class="att-results-bar">
+            <span>
+                Menampilkan <strong>{{ $items->count() }}</strong> data absensi
+                @if($periodDisplay !== '')
+                    · Periode <strong>{{ $periodDisplay }}</strong>
+                @endif
+            </span>
+        </div>
 
-                <tbody>
-                    @forelse($items as $session)
-                    @php
-                        $actionEvents = $session->events;
-                        $hasEvidence = $actionEvents->contains(fn ($event) => $event->is_flexible === true || $event->notes || $event->hrd_note || ($event->photo && ! $event->photo_deleted_at) || ($event->latitude !== null && $event->longitude !== null));
-                        $thumbnailEvent = $actionEvents->first(fn ($event) => $event->photo && ! $event->photo_deleted_at);
-                        $clockInEvidence = $session->clock_ins->map(fn ($event) => [
-                            'time' => $event->local_occurred_at->format('H:i'),
-                            'date' => $event->local_occurred_at->format('d/m/y'),
-                            'type' => $event->type,
-                            'is_flexible' => $event->is_flexible === true,
-                            'notes' => $event->notes ?? '',
-                            'hrd_note' => $event->hrd_note ?? '',
-                            'photo' => $event->photo && ! $event->photo_deleted_at ? asset('storage/'.$event->photo) : '',
-                            'latitude' => $event->latitude ?? '',
-                            'longitude' => $event->longitude ?? '',
-                        ])->values();
-                        $clockOutEvidence = $session->clock_outs->map(fn ($event) => [
-                            'time' => $event->local_occurred_at->format('H:i'),
-                            'date' => $event->local_occurred_at->format('d/m/y'),
-                            'type' => $event->type,
-                            'is_flexible' => $event->is_flexible === true,
-                            'notes' => $event->notes ?? '',
-                            'hrd_note' => $event->hrd_note ?? '',
-                            'photo' => $event->photo && ! $event->photo_deleted_at ? asset('storage/'.$event->photo) : '',
-                            'latitude' => $event->latitude ?? '',
-                            'longitude' => $event->longitude ?? '',
-                        ])->values();
-                    @endphp
-                    <tr>
-                        <td class="attendance-name-column">
-                            <div class="user-info">
-                                <span class="fw-bold">{{ $session->user->name }}</span>
-                                <span class="user-attendance-location">{{ $session->attendance_location_scope }}</span>
-                                <span class="user-work-schedule">{{ $session->work_schedule }}
-                                    @if(auth()->user()->isHR() && $actionEvents->isNotEmpty())
-                                    <button type="button" class="schedule-snapshot-edit" data-attendance-snapshot
-                                        title="Edit Snapshot Jadwal" aria-label="Edit Snapshot Jadwal {{ $session->user->name }}"
-                                        data-attendance-snapshot-url="{{ route('hr.attendances.schedule_snapshot', $actionEvents->first()) }}"
-                                        data-attendance-snapshot-save-url="{{ route('hr.attendances.schedule_snapshot.update', $actionEvents->first()) }}"><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>
-                                    @endif
-                                </span>
-                            </div>
-                        </td>
-                        <td class="attendance-date-column">{{ $session->work_date->format('d/m/y') }}</td>
-                        <td class="attendance-time attendance-time-column">
-                            <div class="attendance-time-stack">
-                                @forelse($session->clock_ins as $event)<span>{{ $event->local_occurred_at->format('H:i') }}</span>@empty<span>-</span>@endforelse
-                            </div>
-                        </td>
-                        <td class="attendance-time attendance-time-column">
-                            <div class="attendance-time-stack">
-                                @forelse($session->clock_outs as $event)<span>{{ $event->local_occurred_at->format('H:i') }}</span>@empty<span>-</span>@endforelse
-                            </div>
-                        </td>
-                        <td class="attendance-media-column">
-                            @if($hasEvidence)
-                            <button type="button" class="attendance-photo-trigger" data-attendance-evidence
-                                data-attendance-evidence-name="{{ $session->user->name }}"
-                                data-attendance-evidence-date="{{ $session->work_date->format('d/m/y') }}"
-                                data-attendance-evidence-in="{{ json_encode($clockInEvidence) }}"
-                                data-attendance-evidence-out="{{ json_encode($clockOutEvidence) }}"
-                                aria-label="Lihat bukti kehadiran {{ $session->user->name }}">
-                                @if($thumbnailEvent?->photo)
-                                <img src="{{ asset('storage/'.$thumbnailEvent->photo) }}" alt="">
-                                @else
-                                <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 21s7-5.25 7-11a7 7 0 10-14 0c0 5.75 7 11 7 11z"/><circle cx="12" cy="10" r="2"/></svg>
-                                @endif
-                            </button>
-                            @else <span class="text-muted">-</span> @endif
-                        </td>
-                        <td class="attendance-action-cell">
-                            @if(auth()->user()->isHR() && $actionEvents->isNotEmpty())
-                            <details class="clock-side-move">
-                                <summary aria-label="Opsi koreksi tipe event">⋮</summary>
-                                <div class="clock-side-move__menu">
-                                    @foreach($actionEvents as $event)
-                                    @php($isClockIn = $event->event_type === App\Models\AttendanceEvent::CLOCK_IN)
-                                    @php($eventLabel = $isClockIn ? 'Clock In' : 'Clock Out')
-                                    @php($destinationLabel = $isClockIn ? 'Clock Out' : 'Clock In')
-                                    <div class="clock-side-move__event">
-                                    <span class="clock-side-move__event-label">{{ $eventLabel }} · {{ $event->local_occurred_at->format('H:i') }}</span>
-                                    <button type="button" class="clock-side-move__button" data-attendance-move
-                                        data-attendance-move-url="{{ route('hr.attendances.move_event_type', $event) }}"
-                                        data-attendance-move-name="{{ $session->user->name }}"
-                                        data-attendance-move-source="{{ $eventLabel }} pukul {{ $event->local_occurred_at->format('H:i') }} tanggal {{ $event->local_occurred_at->format('d/m/Y') }}"
-                                        data-attendance-move-from="{{ $event->event_type }}"
-                                        data-attendance-move-to="{{ $isClockIn ? App\Models\AttendanceEvent::CLOCK_OUT : App\Models\AttendanceEvent::CLOCK_IN }}"
-                                        data-attendance-move-destination="{{ $destinationLabel }}">Pindahkan ke {{ $destinationLabel }}</button>
+        <div class="att-table-card">
+            <div class="att-table-scroll">
+                <table class="att-table">
+                    <thead>
+                        <tr>
+                            <th class="attendance-name-column">Karyawan</th>
+                            <th class="attendance-date-column">Tanggal</th>
+                            <th class="attendance-time-column">Clock In</th>
+                            <th class="attendance-time-column">Clock Out</th>
+                            <th class="attendance-media-column">Bukti</th>
+                            <th class="attendance-action-cell">Aksi</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @forelse($items as $session)
+                        @php
+                            $actionEvents = $session->events;
+                            $hasEvidence = $actionEvents->contains(fn ($event) => $event->is_flexible === true || $event->notes || $event->hrd_note || ($event->photo && ! $event->photo_deleted_at) || ($event->latitude !== null && $event->longitude !== null));
+                            $thumbnailEvent = $actionEvents->first(fn ($event) => $event->photo && ! $event->photo_deleted_at);
+                            $clockInEvidence = $session->clock_ins->map(fn ($event) => [
+                                'time' => $event->local_occurred_at->format('H:i'),
+                                'date' => $event->local_occurred_at->format('d/m/y'),
+                                'type' => $event->type,
+                                'is_flexible' => $event->is_flexible === true,
+                                'notes' => $event->notes ?? '',
+                                'hrd_note' => $event->hrd_note ?? '',
+                                'photo' => $event->photo && ! $event->photo_deleted_at ? asset('storage/'.$event->photo) : '',
+                                'latitude' => $event->latitude ?? '',
+                                'longitude' => $event->longitude ?? '',
+                            ])->values();
+                            $clockOutEvidence = $session->clock_outs->map(fn ($event) => [
+                                'time' => $event->local_occurred_at->format('H:i'),
+                                'date' => $event->local_occurred_at->format('d/m/y'),
+                                'type' => $event->type,
+                                'is_flexible' => $event->is_flexible === true,
+                                'notes' => $event->notes ?? '',
+                                'hrd_note' => $event->hrd_note ?? '',
+                                'photo' => $event->photo && ! $event->photo_deleted_at ? asset('storage/'.$event->photo) : '',
+                                'latitude' => $event->latitude ?? '',
+                                'longitude' => $event->longitude ?? '',
+                            ])->values();
+                        @endphp
+                        <tr class="att-row">
+                            <td class="att-td att-td--employee attendance-name-column">
+                                <div class="user-info">
+                                    <span class="att-employee-name">{{ $session->user->name }}</span>
+                                    <div class="att-employee-meta">
+                                        @if(filled($session->attendance_location_scope) && $session->attendance_location_scope !== '-')
+                                            <span class="user-attendance-location">{{ $session->attendance_location_scope }}</span>
+                                            <span class="att-meta-sep">·</span>
+                                        @endif
+                                        <span class="user-work-schedule">{{ $session->work_schedule }}
+                                            @if(auth()->user()->isHR() && $actionEvents->isNotEmpty())
+                                            <button type="button" class="schedule-snapshot-edit" data-attendance-snapshot
+                                                title="Edit Snapshot Jadwal" aria-label="Edit Snapshot Jadwal {{ $session->user->name }}"
+                                                data-attendance-snapshot-url="{{ route('hr.attendances.schedule_snapshot', $actionEvents->first()) }}"
+                                                data-attendance-snapshot-save-url="{{ route('hr.attendances.schedule_snapshot.update', $actionEvents->first()) }}">
+                                                <svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                                            </button>
+                                            @endif
+                                        </span>
                                     </div>
-                                    @endforeach
                                 </div>
-                            </details>
-                            @else <span class="text-muted">-</span> @endif
-                        </td>
-                    </tr>
-                    @empty
-                    <tr><td colspan="6" class="text-center text-muted">Tidak ada event absensi pada periode ini.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
+                            </td>
+
+                            <td class="att-td attendance-date-column" data-label="Tanggal">
+                                <span class="att-date">{{ $session->work_date->format('d/m/y') }}</span>
+                            </td>
+
+                            <td class="att-td attendance-time attendance-time-column" data-label="Clock In">
+                                <div class="attendance-time-stack">
+                                    @forelse($session->clock_ins as $event)
+                                        @if(isset($session->late_event_ids[$event->id]))
+                                            <span class="att-time-pill att-time-pill--off-schedule">{{ $event->local_occurred_at->format('H:i') }}<span class="sr-only"> Terlambat</span></span>
+                                        @else
+                                            <span class="att-time-pill att-time-pill--in">{{ $event->local_occurred_at->format('H:i') }}</span>
+                                        @endif
+                                    @empty
+                                        <span class="att-dash">—</span>
+                                    @endforelse
+                                </div>
+                            </td>
+
+                            <td class="att-td attendance-time attendance-time-column" data-label="Clock Out">
+                                <div class="attendance-time-stack">
+                                    @forelse($session->clock_outs as $event)
+                                        @if(isset($session->early_event_ids[$event->id]))
+                                            <span class="att-time-pill att-time-pill--off-schedule">{{ $event->local_occurred_at->format('H:i') }}<span class="sr-only"> Pulang lebih awal</span></span>
+                                        @else
+                                            <span class="att-time-pill att-time-pill--out">{{ $event->local_occurred_at->format('H:i') }}</span>
+                                        @endif
+                                    @empty
+                                        <span class="att-dash">—</span>
+                                    @endforelse
+                                </div>
+                            </td>
+
+                            <td class="att-td attendance-media-column" data-label="Bukti">
+                                @if($hasEvidence)
+                                <button type="button" class="attendance-photo-trigger" data-attendance-evidence
+                                    data-attendance-evidence-name="{{ $session->user->name }}"
+                                    data-attendance-evidence-date="{{ $session->work_date->format('d/m/y') }}"
+                                    data-attendance-evidence-in="{{ json_encode($clockInEvidence) }}"
+                                    data-attendance-evidence-out="{{ json_encode($clockOutEvidence) }}"
+                                    aria-label="Lihat bukti kehadiran {{ $session->user->name }}">
+                                    @if($thumbnailEvent?->photo)
+                                    <img src="{{ asset('storage/'.$thumbnailEvent->photo) }}" alt="">
+                                    @else
+                                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 21s7-5.25 7-11a7 7 0 10-14 0c0 5.75 7 11 7 11z"/><circle cx="12" cy="10" r="2"/></svg>
+                                    @endif
+                                </button>
+                                @else
+                                <span class="att-dash">—</span>
+                                @endif
+                            </td>
+
+                            <td class="att-td att-td--action attendance-action-cell" data-label="Aksi">
+                                @if(auth()->user()->isHR() && $actionEvents->isNotEmpty())
+                                <details class="clock-side-move">
+                                    <summary aria-label="Opsi koreksi tipe event">⋮</summary>
+                                    <div class="clock-side-move__menu">
+                                        @foreach($actionEvents as $event)
+                                        @php($isClockIn = $event->event_type === App\Models\AttendanceEvent::CLOCK_IN)
+                                        @php($eventLabel = $isClockIn ? 'Clock In' : 'Clock Out')
+                                        @php($destinationLabel = $isClockIn ? 'Clock Out' : 'Clock In')
+                                        <div class="clock-side-move__event">
+                                            <span class="clock-side-move__event-label">{{ $eventLabel }} · {{ $event->local_occurred_at->format('H:i') }}</span>
+                                            <button type="button" class="clock-side-move__button" data-attendance-move
+                                                data-attendance-move-url="{{ route('hr.attendances.move_event_type', $event) }}"
+                                                data-attendance-move-name="{{ $session->user->name }}"
+                                                data-attendance-move-source="{{ $eventLabel }} pukul {{ $event->local_occurred_at->format('H:i') }} tanggal {{ $event->local_occurred_at->format('d/m/Y') }}"
+                                                data-attendance-move-from="{{ $event->event_type }}"
+                                                data-attendance-move-to="{{ $isClockIn ? App\Models\AttendanceEvent::CLOCK_OUT : App\Models\AttendanceEvent::CLOCK_IN }}"
+                                                data-attendance-move-destination="{{ $destinationLabel }}">Pindahkan ke {{ $destinationLabel }}</button>
+                                        </div>
+                                        @endforeach
+                                    </div>
+                                </details>
+                                @else
+                                <span class="att-dash">—</span>
+                                @endif
+                            </td>
+                        </tr>
+                        @empty
+                        <tr class="att-row-empty">
+                            <td colspan="6">
+                                <p class="att-empty-title">Tidak ada data absensi</p>
+                                <p class="att-empty-desc">Belum ada event absensi pada periode atau pencarian yang dipilih.</p>
+                            </td>
+                        </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 
@@ -266,301 +334,190 @@
     @push('styles')
     <link rel="stylesheet" href="{{ asset('vendor/flatpickr/4.6.13/flatpickr.min.css') }}">
     <style>
-        .attendance-access-link { display:inline-flex; padding:10px 14px; border:1px solid #bfdbfe; border-radius:10px; background:#fff; color:#145da0; font-size:13px; font-weight:600; text-decoration:none; }
-        .attendance-access-link:hover { background:#eff6ff; }
-        /* --- UTILITY --- */
-        .mb-4 { margin-bottom: 16px; }
-        .text-center { text-align: center; }
-        .fw-bold { font-weight: 700; color: #111827; }
-        .text-muted { color: #9ca3af; font-size: 13px; font-style: italic; }
-        .text-small { font-size: 13px; color: #4b5563; }
-
-        /* --- CARD --- */
-        .card {
-            background: #fff;
-            border-radius: 12px;
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
-            border: 1px solid #f3f4f6;
-            overflow: hidden;
-            padding: 0;
+        /* ========== HEADER (x-slot) ========== */
+        .section-header-inline { display: flex; align-items: center; gap: 10px; }
+        .section-icon {
+            width: 32px; height: 32px; border-radius: 8px;
+            display: flex; align-items: center; justify-content: center; flex-shrink: 0;
         }
-
-        /* --- FILTER SECTION --- */
-        .attendance-filter-card {
-            background: #fff;
-            border: 1px solid #e5e7eb;
-            border-radius: 16px;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-            margin-bottom: 16px;
-            overflow: hidden;
+        .section-icon svg { width: 16px; height: 16px; }
+        .section-title {
+            margin: 0; font-size: 1rem; font-weight: 800; color: var(--text-primary);
+            letter-spacing: -0.01em; line-height: 1.25;
         }
+        .section-subtitle { margin: 0; font-size: 0.8125rem; color: var(--text-muted); font-weight: 500; line-height: 1.35; }
+        .icon-navy { background: rgba(10, 61, 98, 0.08); color: var(--primary-dark); }
 
-        .attendance-search-row {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            padding: 14px 16px;
+        /* ========== UNIFIED TOOLBAR ========== */
+        .att-toolbar {
+            background: var(--white); border: 1px solid var(--border); border-radius: 12px;
+            padding: 10px; margin-bottom: 10px; box-sizing: border-box;
         }
-
-        .attendance-search-input-wrap {
-            position: relative;
-            flex: 1;
-        }
-
+        .att-toolbar-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        .attendance-search-input-wrap { position: relative; flex: 1 1 100%; min-width: 0; }
         .attendance-search-icon {
-            position: absolute;
-            top: 50%;
-            left: 14px;
-            color: #9ca3af;
-            pointer-events: none;
-            transform: translateY(-50%);
+            position: absolute; top: 50%; left: 12px; color: var(--text-light);
+            pointer-events: none; transform: translateY(-50%);
         }
-
-        .attendance-search-input,
-        .attendance-filter-input {
-            width: 100%;
-            color: #111827;
-            outline: none;
-            font-family: inherit;
-            transition: all 0.2s ease;
-            background: #fff;
-            border: 1.5px solid #d1d5db;
-        }
-
         .attendance-search-input {
-            padding: 10px 14px 10px 42px;
-            border-radius: 12px;
-            font-size: 14px;
+            width: 100%; box-sizing: border-box; height: 38px; padding: 0 12px 0 36px;
+            border: 1.5px solid var(--border); border-radius: 10px; font-size: 13px;
+            color: var(--text-primary); background: var(--white); outline: none; font-family: inherit;
+            transition: border-color .15s ease, box-shadow .15s ease;
         }
+        .attendance-search-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(20, 93, 160, 0.1); }
+        .attendance-search-input::placeholder { color: var(--text-light); }
 
-        .attendance-filter-input {
-            padding: 10px 14px;
-            border-radius: 10px;
-            font-size: 13px;
-        }
-
-        .attendance-search-input:focus,
-        .attendance-filter-input:focus {
-            border-color: #145da0;
-            box-shadow: 0 0 0 4px rgba(20, 93, 160, 0.1);
-        }
-
-        .attendance-btn-reset,
         .attendance-btn-toggle-filter,
-        .attendance-btn-apply {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 6px;
-            font-family: inherit;
-            font-size: 13px;
-            font-weight: 500;
-            transition: all 0.2s ease;
-        }
-
         .attendance-btn-reset,
-        .attendance-btn-toggle-filter {
-            width: 100%;
-            padding: 10px 14px;
-            color: #6b7280;
-            background: #fff;
-            border: 1.5px solid #d1d5db;
-            border-radius: 12px;
+        .attendance-access-link {
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            height: 38px; padding: 0 14px; box-sizing: border-box; border-radius: 10px;
+            font-size: 13px; font-weight: 600; white-space: nowrap; text-decoration: none;
+            font-family: inherit; cursor: pointer; flex: 1 1 auto; transition: all .15s ease;
         }
-
+        .attendance-btn-toggle-filter,
         .attendance-btn-reset {
-            text-decoration: none;
+            background: var(--white); color: var(--text-muted); border: 1.5px solid var(--border);
         }
-
-        .attendance-btn-reset:hover {
-            color: #dc2626;
-            background: #fef2f2;
-            border-color: #fecaca;
-        }
-
-        .attendance-btn-toggle-filter {
-            cursor: pointer;
-        }
-
-        .attendance-btn-toggle-filter:hover {
-            color: #145da0;
-            border-color: #145da0;
-        }
-
-        .attendance-btn-toggle-filter.active,
-        .attendance-btn-apply {
-            color: #fff;
-            background: #145da0;
-            border-color: #145da0;
-        }
-
+        .attendance-btn-toggle-filter:hover { border-color: var(--primary); color: var(--primary); }
+        .attendance-btn-toggle-filter.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+        .attendance-btn-toggle-filter.active svg { stroke: #fff; }
         .attendance-filter-badge {
-            min-width: 18px;
-            padding: 2px 6px;
-            color: #fff;
-            font-size: 10px;
-            font-weight: 700;
-            text-align: center;
-            background: #dc2626;
-            border-radius: 10px;
+            min-width: 18px; padding: 1px 6px; color: #fff; font-size: 10px; font-weight: 700;
+            text-align: center; background: var(--error); border-radius: 10px;
         }
+        .attendance-btn-toggle-filter.active .attendance-filter-badge { background: rgba(255, 255, 255, 0.3); }
+        .attendance-btn-reset:hover { color: var(--error); background: var(--danger-light); border-color: #fecaca; }
 
-        .attendance-btn-toggle-filter.active .attendance-filter-badge {
-            background: rgba(255, 255, 255, 0.3);
+        .attendance-access-link {
+            background: var(--white); color: var(--primary); border: 1.5px solid rgba(20, 93, 160, 0.35);
         }
+        .attendance-access-link:hover { background: rgba(20, 93, 160, 0.06); border-color: var(--primary); }
 
+        /* ========== FILTER PANEL ========== */
         .attendance-filter-panel {
-            padding: 14px 16px;
-            background: #f9fafb;
-            border-top: 1px solid #e5e7eb;
-            animation: attendance-filter-slide-down 0.2s ease;
+            margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-light);
         }
-
-        @keyframes attendance-filter-slide-down {
-            from { opacity: 0; transform: translateY(-6px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
-        .attendance-filter-grid {
-            display: flex;
-            flex-direction: column;
-            gap: 14px;
-        }
-
-        .attendance-filter-group {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-        }
-
+        .attendance-filter-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+        .attendance-filter-group { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
         .attendance-filter-label {
-            color: #6b7280;
-            font-size: 11px;
-            font-weight: 600;
-            letter-spacing: 0.04em;
-            text-transform: uppercase;
+            color: var(--text-muted); font-size: 11px; font-weight: 600;
+            letter-spacing: 0.04em; text-transform: uppercase;
         }
-
-        .attendance-filter-actions {
-            display: flex;
-            justify-content: flex-end;
+        .attendance-filter-input {
+            width: 100%; box-sizing: border-box; height: 36px; padding: 0 10px;
+            border: 1.5px solid var(--border); border-radius: 9px; font-size: 13px;
+            color: var(--text-primary); background: var(--white); outline: none; font-family: inherit;
+            transition: border-color .15s ease, box-shadow .15s ease;
         }
-
+        .attendance-filter-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(20, 93, 160, 0.1); }
+        .attendance-filter-actions { display: flex; align-items: flex-end; justify-content: flex-end; }
         .attendance-btn-apply {
-            padding: 10px 20px;
-            cursor: pointer;
-            border: 1px solid #145da0;
-            border-radius: 10px;
-            font-weight: 600;
+            display: inline-flex; align-items: center; justify-content: center;
+            height: 36px; padding: 0 18px; width: 100%; box-sizing: border-box;
+            background: var(--primary); color: #fff; border: none; border-radius: 9px;
+            font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit;
+            transition: background .15s ease;
         }
+        .attendance-btn-apply:hover { background: var(--primary-dark); }
 
-        .attendance-btn-apply:hover {
-            background: #0d4a83;
-        }
+        /* ========== RESULTS BAR ========== */
+        .att-results-bar { margin: 4px 2px 8px; font-size: 12px; color: var(--text-muted); }
+        .att-results-bar strong { color: var(--text-secondary); font-weight: 700; }
 
-        /* --- TABLE --- */
-        .table-wrapper { width: 100%; overflow-x: auto; }
-        .custom-table { width: 100%; border-collapse: collapse; table-layout: fixed; min-width: 760px; }
+        /* ========== TABLE (mobile-first: kartu ringkas) ========== */
+        .att-table-card { background: transparent; }
+        .att-table { width: 100%; border-collapse: collapse; }
+        .att-table thead { display: none; }
+        .att-table tbody { display: flex; flex-direction: column; gap: 8px; }
+        .att-row {
+            display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px;
+            background: var(--white); border: 1px solid var(--border); border-radius: 12px;
+            padding: 12px; box-sizing: border-box;
+        }
+        .att-td { display: block; min-width: 0; }
+        .att-td[data-label]::before {
+            content: attr(data-label); display: block; font-size: 10px; font-weight: 600;
+            text-transform: uppercase; letter-spacing: .04em; color: var(--text-light); margin-bottom: 3px;
+        }
+        .att-td--employee { grid-column: 1 / -1; }
 
-        .custom-table th {
-            background: #f9fafb;
-            padding: 11px 14px;
-            text-align: left;
-            font-size: 10px;
-            font-weight: 700;
-            color: #6b7280;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            border-bottom: 1px solid #e5e7eb;
+        .user-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        .att-employee-name { font-size: 14px; font-weight: 700; color: var(--text-primary); line-height: 1.3; }
+        .att-employee-meta {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+            font-size: 11.5px; color: var(--text-muted); line-height: 1.35;
         }
+        .att-meta-sep { color: var(--text-light); }
+        .user-attendance-location { color: var(--text-secondary); font-weight: 500; }
+        .user-work-schedule { display: inline-flex; align-items: center; gap: 2px; color: var(--text-muted); font-weight: 500; }
+        .schedule-snapshot-edit {
+            display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center;
+            border: 0; border-radius: 6px; background: transparent; color: var(--text-light);
+            cursor: pointer; vertical-align: middle; transition: all .15s ease;
+        }
+        .schedule-snapshot-edit:hover,
+        .schedule-snapshot-edit:focus-visible { background: rgba(20, 93, 160, 0.08); color: var(--primary); outline: none; }
 
-        .custom-table td {
-            padding: 12px 14px;
-            border-bottom: 1px solid #f3f4f6;
-            font-size: 12px;
-            color: #1f2937;
-            vertical-align: middle;
-        }
+        .att-date { font-size: 13px; font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .att-dash { color: var(--text-light); font-size: 13px; }
 
-        .custom-table tr:last-child td { border-bottom: none; }
-        .custom-table tr:hover td { background: #fdfdfd; }
-
-        /* --- CUSTOM COLUMNS --- */
-        .attendance-name-column { width: 36%; }
-        .attendance-time-column { width: 82px; }
-        .attendance-date-column { width: 92px; }
-        .attendance-media-column { width: 96px; text-align: center !important; }
-        .attendance-photo-trigger {
-            display: inline-flex;
-            width: 40px;
-            height: 40px;
-            padding: 0;
-            overflow: hidden;
-            vertical-align: middle;
-            cursor: pointer;
-            background: #f8fafc;
-            border: 1px solid #dbeafe;
-            border-radius: 10px;
-        }
-        .attendance-photo-trigger img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
-        .attendance-photo-trigger:hover { border-color: #145da0; }
-        .attendance-photo-trigger:focus-visible {
-            outline: 2px solid #145da0;
-            outline-offset: 2px;
-        }
-        .user-info { display: flex; flex-direction: column; gap: 3px; min-width: 150px; }
-        .user-attendance-location { color: #64748b; font-size: 11px; font-weight: 600; }
-        .user-work-schedule { color: #64748b; font-size: 11px; font-weight: 600; }
-        .attendance-type-chip { display: inline-flex; align-items: center; justify-content: center; min-width: 76px; padding: 4px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; white-space: nowrap; }
-        .attendance-type-chip--in { color: #176b42; background: #e9f8ef; }
-        .attendance-type-chip--out { color: #a33f48; background: #fcebed; }
         .attendance-time { font-weight: 600; white-space: nowrap; }
-        .attendance-time-stack { display: grid; gap: 8px; min-height: 20px; }
-        .attendance-late { color: #b45309 !important; font-weight: 700; white-space: nowrap; }
-        .attendance-action-cell { width: 54px; text-align: center !important; }
-        .time-block { display: flex; flex-direction: column; line-height: 1.2; }
-        .time-clock { font-weight: 600; color: #111827; }
-        .clock-side-cell { display: inline-flex; align-items: center; gap: 4px; }
-        .schedule-snapshot-edit { display: inline-flex; width: 28px; height: 28px; margin: -6px 0 -6px 2px; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: transparent; color: #64748b; cursor: pointer; vertical-align: middle; }
-        .schedule-snapshot-edit:hover, .schedule-snapshot-edit:focus-visible { background: #eff6ff; color: #145da0; outline: 2px solid #145da0; outline-offset: 1px; }
+        .attendance-time-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+        .att-time-pill {
+            display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px;
+            font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.35;
+        }
+        .att-time-pill--in  { background: rgba(34, 197, 94, 0.1); color: #15803d; }
+        .att-time-pill--out { background: rgba(20, 93, 160, 0.08); color: var(--primary-dark); }
+        .att-time-pill--off-schedule { background: rgba(239, 68, 68, 0.12); color: #b91c1c; }
+        .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+        .attendance-photo-trigger {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 38px; height: 38px; padding: 0; overflow: hidden; vertical-align: middle;
+            cursor: pointer; background: var(--gray-50); color: var(--primary);
+            border: 1.5px solid var(--border); border-radius: 9px; transition: all .15s ease;
+        }
+        .attendance-photo-trigger img { width: 100%; height: 100%; object-fit: cover; }
+        .attendance-photo-trigger:hover { border-color: var(--primary); box-shadow: 0 2px 8px rgba(20, 93, 160, 0.16); }
+        .attendance-photo-trigger:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
         .clock-side-move { position: relative; display: inline-flex; }
-        .clock-side-move summary { display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center; border-radius: 6px; color: #64748b; cursor: pointer; font-size: 17px; font-weight: 700; line-height: 1; list-style: none; }
+        .clock-side-move summary {
+            display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center;
+            border-radius: 7px; color: var(--text-muted); cursor: pointer; font-size: 17px;
+            font-weight: 700; line-height: 1; list-style: none; transition: all .15s ease;
+        }
         .clock-side-move summary::-webkit-details-marker { display: none; }
-        .clock-side-move summary:hover, .clock-side-move summary:focus-visible { background: #f1f5f9; color: #145da0; outline: none; }
-        .clock-side-move__menu { position: absolute; z-index: 20; top: 50%; right: calc(100% + 6px); left: auto; width: 220px; padding: 4px; transform: translateY(-50%); border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; box-shadow: 0 8px 20px rgba(15, 23, 42, .12); }
-        .clock-side-move__event { padding: 6px; border-top: 1px solid #f1f5f9; }
+        .clock-side-move summary:hover,
+        .clock-side-move summary:focus-visible { background: var(--gray-100); color: var(--primary); outline: none; }
+        .clock-side-move__menu {
+            position: absolute; z-index: 30; top: 50%; right: calc(100% + 6px); left: auto;
+            width: 220px; padding: 4px; transform: translateY(-50%);
+            border: 1px solid var(--border); border-radius: 10px; background: var(--white);
+            box-shadow: 0 12px 28px rgba(15, 23, 42, .14); text-align: left;
+        }
+        .clock-side-move__event { padding: 6px; border-top: 1px solid var(--border-light); }
         .clock-side-move__event:first-child { border-top: 0; }
-        .clock-side-move__event-label { display: block; padding: 2px 4px 5px; color: #64748b; font-size: 11px; font-weight: 700; }
-        .clock-side-move__button { border: 0; border-radius: 6px; background: transparent; color: #334155; padding: 8px 10px; font: inherit; font-size: .75rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
-        .clock-side-move__button:hover, .clock-side-move__button:focus-visible { background: #eff6ff; color: #145da0; outline: none; }
-
-        .badge-status {
-            display: inline-block;
-            padding: 3px 8px;
-            border-radius: 20px;
-            font-size: 10px;
-            font-weight: 700;
-            text-transform: uppercase;
+        .clock-side-move__event-label { display: block; padding: 2px 4px 5px; color: var(--text-muted); font-size: 11px; font-weight: 700; }
+        .clock-side-move__button {
+            width: 100%; text-align: left; border: 0; border-radius: 6px; background: transparent;
+            color: var(--text-secondary); padding: 7px 10px; font: inherit; font-size: 12px;
+            font-weight: 600; white-space: nowrap; cursor: pointer; transition: all .15s ease;
         }
-        .bg-green { background: #dcfce7; color: #166534; }
-        .bg-red { background: #fee2e2; color: #991b1b; }
-        .bg-gray { background: #f3f4f6; color: #4b5563; }
-        .bg-purple { background: #f3e8ff; color: #6b21a8; } /* Style untuk Dinas Luar */
-        .bg-yellow { background: #fef3c7; color: #92400e; }
+        .clock-side-move__button:hover,
+        .clock-side-move__button:focus-visible { background: rgba(20, 93, 160, 0.08); color: var(--primary); outline: none; }
 
-        .badge-late {
-            color: #b91c1c;
-            font-weight: 600;
-            font-size: 12px;
-            background: #fef2f2;
-            padding: 2px 6px;
-            border-radius: 4px;
+        .att-row-empty {
+            display: block; background: var(--white); border: 1px solid var(--border); border-radius: 12px;
         }
+        .att-row-empty td { display: block; text-align: center; padding: 36px 20px; }
+        .att-empty-title { font-size: 14px; font-weight: 600; color: var(--text-secondary); margin: 0 0 4px; }
+        .att-empty-desc { font-size: 12.5px; color: var(--text-muted); margin: 0; }
 
+        /* ========== EVIDENCE MODAL ========== */
         #attendance-evidence-modal .modal-card { max-width: 1040px; width: 100%; }
         .attendance-evidence-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; color: #111827; }
         .attendance-evidence-meta strong { font-size: 1rem; font-weight: 800; color: #111827; }
@@ -586,46 +543,57 @@
         .attendance-evidence-notes { margin: 0 0 10px; color: #334155; font-size: 12px; overflow-wrap: anywhere; white-space: pre-wrap; background: #fff; padding: 8px 10px; border-radius: 8px; border: 1px solid #e2e8f0; }
         .attendance-evidence-notes--hrd { background: #fffbeb; border-color: #fde68a; color: #78350f; border-left: 3px solid #d97706; }
 
-        .empty-state { padding: 40px; text-align: center; color: #9ca3af; font-style: italic; }
-
-        @media (min-width: 600px) {
-            .attendance-search-row {
-                flex-direction: row;
-                align-items: center;
-                flex-wrap: wrap;
-                padding: 16px 20px;
-            }
-
-            .attendance-search-input-wrap {
-                min-width: 260px;
-            }
-
+        /* ========== TABLET (640px+) ========== */
+        @media (min-width: 640px) {
+            .attendance-search-input-wrap { flex: 1 1 240px; }
+            .attendance-btn-toggle-filter,
             .attendance-btn-reset,
-            .attendance-btn-toggle-filter {
-                flex-shrink: 0;
-                width: auto;
-            }
-
-            .attendance-filter-panel {
-                padding: 16px 20px;
-            }
-
-            .attendance-filter-grid {
-                display: grid;
-                grid-template-columns: repeat(2, 1fr);
-                gap: 14px 16px;
-                align-items: end;
-            }
-
-            .attendance-filter-actions {
-                grid-column: 1 / -1;
-            }
+            .attendance-access-link { flex: 0 0 auto; }
+            .attendance-filter-grid { grid-template-columns: minmax(0, 320px) auto; align-items: end; }
+            .attendance-btn-apply { width: auto; }
+            .att-row { grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: start; }
+            .att-td--employee { grid-column: 1 / -1; }
         }
 
-        @media (min-width: 768px) {
-            .attendance-filter-grid {
-                grid-template-columns: repeat(3, 1fr);
+        /* ========== DESKTOP (1024px+): tabel master padat & jelas ========== */
+        @media (min-width: 1024px) {
+            .att-table-card {
+                background: var(--white); border: 1px solid var(--border); border-radius: 12px;
+                box-shadow: 0 1px 2px rgba(0,0,0,0.03);
             }
+            .att-table-scroll { overflow: visible; }
+            .att-table { display: table; width: 100%; }
+            .att-table thead { display: table-header-group; }
+            .att-table tbody { display: table-row-group; }
+            .att-table th {
+                padding: 10px 14px; text-align: left; white-space: nowrap;
+                font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+                color: var(--text-muted); background: var(--gray-50); border-bottom: 1px solid var(--border);
+            }
+            .att-table th:first-child { border-top-left-radius: 11px; }
+            .att-table th:last-child { border-top-right-radius: 11px; }
+            .att-row {
+                display: table-row; background: transparent; border: none; border-radius: 0; padding: 0;
+            }
+            .att-row:hover { background: rgba(20, 93, 160, 0.03); }
+            .att-row + .att-row .att-td { border-top: 1px solid var(--border-light); }
+            .att-td { display: table-cell; padding: 10px 14px; vertical-align: middle; }
+            .att-td[data-label]::before { display: none; }
+            .attendance-name-column { min-width: 260px; }
+            .attendance-date-column { width: 110px; white-space: nowrap; }
+            .attendance-time-column { width: 110px; }
+            .attendance-media-column { width: 84px; text-align: center !important; }
+            .attendance-action-cell { width: 64px; text-align: center !important; }
+
+            .att-row-empty { display: table-row; border: none; }
+            .att-row-empty td { display: table-cell; }
+
+            /* Desktop: selector lebih spesifik agar mengalahkan max-width 420px inline dari komponen x-modal yang dirender setelah @stack('styles'). */
+            #attendance-evidence-modal.modal-backdrop { padding: 24px; }
+            #attendance-evidence-modal.modal-backdrop .modal-card { width: 100%; max-width: 1100px; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); }
+            #attendance-evidence-modal.modal-backdrop .modal-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; }
+            #attendance-evidence-modal .attendance-evidence-grid { gap: 20px; }
+            #attendance-evidence-modal .attendance-evidence-subgrid { gap: 14px; }
         }
 
         @media (max-width: 767px) {
@@ -652,8 +620,10 @@
                     initializeAttendanceEvidenceButtons();
                     initializeAttendanceMoveButtons();
                     const panel = document.getElementById('attendance-filter-panel');
-                    document.querySelector('.attendance-btn-toggle-filter')
-                        ?.classList.toggle('active', panel.style.display !== 'none' || !document.getElementById('attendance-filter-badge').hidden);
+                    const btn = document.querySelector('.attendance-btn-toggle-filter');
+                    const isOpen = panel.style.display !== 'none';
+                    btn?.classList.toggle('active', isOpen || !document.getElementById('attendance-filter-badge').hidden);
+                    btn?.setAttribute('aria-expanded', String(isOpen));
                 },
             });
 
@@ -664,13 +634,16 @@
         function toggleAttendanceFilterPanel() {
             const panel = document.getElementById('attendance-filter-panel');
             const button = document.querySelector('.attendance-btn-toggle-filter');
+            const badge = document.getElementById('attendance-filter-badge');
 
             if (panel.style.display === 'none') {
                 panel.style.display = '';
                 button.classList.add('active');
+                button.setAttribute('aria-expanded', 'true');
             } else {
                 panel.style.display = 'none';
-                button.classList.remove('active');
+                button.classList.toggle('active', !badge.hidden);
+                button.setAttribute('aria-expanded', 'false');
             }
         }
 

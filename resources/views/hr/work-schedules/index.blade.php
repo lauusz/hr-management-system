@@ -9,7 +9,6 @@
             </div>
             <div>
                 <h1 class="section-title">Jadwal Kerja</h1>
-                <p class="section-subtitle">Penetapan jadwal shift khusus atau libur berdasarkan rentang tanggal</p>
             </div>
         </div>
     </x-slot>
@@ -44,9 +43,6 @@
             ->unique()
             ->sort()
             ->values();
-
-        $selectedUsers = (array) old('users', []);
-        $selectedUsers = array_map('intval', $selectedUsers);
 
         $initialRanges = old('ranges', [['start' => '', 'end' => '', 'shift' => '']]);
 
@@ -90,7 +86,11 @@
         <div role="alert" class="lm-alert lm-alert--error"><span>Edit dan Nonaktifkan belum tersedia: pembaruan struktur Jadwal Kerja (status dan riwayat) belum diterapkan.</span></div>
     @endif
 
-    {{-- Top Bar: Month Filter & Related Menu Shortcuts --}}
+    @php
+        $builderOpen = $errors->any() || session('work_schedule_conflicts') || filled(old('group_name')) || ! empty(old('users'));
+    @endphp
+
+    {{-- Top Bar: Period Filter & Actions --}}
     <div class="ws-top-card">
         <form method="GET" action="{{ route('hr.work-schedules.index') }}" class="ws-month-form" id="ws-month-form">
             <input type="hidden" name="month" id="ws-month-input" value="{{ $month }}">
@@ -115,28 +115,21 @@
                 </div>
 
                 <div class="ws-month-submit">
-                    <button type="submit" class="ws-btn ws-btn--primary">
-                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                        </svg>
-                        Lihat
-                    </button>
+                    <button type="submit" class="ws-btn ws-btn--primary">Lihat</button>
                 </div>
             </div>
 
             <div class="ws-related-links">
-                <a href="{{ route('hr.schedules.index') }}" class="ws-link-chip">
-                    <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
-                    </svg>
-                    Jadwal Reguler Karyawan
-                </a>
-                <a href="{{ route('hr.shifts.index') }}" class="ws-link-chip">
-                    <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                    </svg>
-                    Master Shift Kerja
-                </a>
+                <a href="{{ route('hr.schedules.index') }}" class="ws-link-chip">Jadwal Reguler</a>
+                <a href="{{ route('hr.shifts.index') }}" class="ws-link-chip">Master Shift</a>
+                @if($schemaReady)
+                    <button type="button" id="ws-toggle-builder" class="ws-btn ws-btn--submit ws-btn--compact" aria-expanded="{{ $builderOpen ? 'true' : 'false' }}" aria-controls="ws-builder-form">
+                        <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4"/>
+                        </svg>
+                        <span>Tambah Jadwal</span>
+                    </button>
+                @endif
             </div>
         </form>
     </div>
@@ -145,28 +138,28 @@
     <div class="lm-stats">
         <div class="lm-stat">
             <div class="lm-stat-value">{{ $totalSchedules }}</div>
-            <div class="lm-stat-label">Jadwal Khusus ({{ $monthLabel }})</div>
+            <div class="lm-stat-label">Jadwal ({{ $monthLabel }})</div>
         </div>
         <div class="lm-stat-divider"></div>
         <div class="lm-stat">
             <div class="lm-stat-value lm-stat-value--primary">{{ $totalScheduledUsers }}</div>
-            <div class="lm-stat-label">Karyawan Terjadwal</div>
+            <div class="lm-stat-label">Karyawan</div>
         </div>
         <div class="lm-stat-divider"></div>
         <div class="lm-stat">
             <div class="lm-stat-value lm-stat-value--success">{{ $totalWorkingDays }}</div>
-            <div class="lm-stat-label">Hari Kerja</div>
+            <div class="lm-stat-label">Kerja</div>
         </div>
         <div class="lm-stat-divider"></div>
         <div class="lm-stat">
             <div class="lm-stat-value lm-stat-value--neutral">{{ $totalHolidayDays }}</div>
-            <div class="lm-stat-label">Hari Libur</div>
+            <div class="lm-stat-label">Libur</div>
         </div>
     </div>
 
     @if($schemaReady)
-        {{-- Main Builder Card --}}
-        <form method="POST" action="{{ route('hr.work-schedules.store') }}" class="ws-card ws-form-card" id="ws-builder-form">
+        {{-- Main Builder Card (Collapsible) --}}
+        <form method="POST" action="{{ route('hr.work-schedules.store') }}" class="ws-card ws-form-card" id="ws-builder-form" @unless($builderOpen) hidden @endunless>
             @csrf
             <input type="hidden" name="month" value="{{ $month }}">
 
@@ -185,16 +178,10 @@
             @endif
 
             <div class="ws-card-header">
-                <div>
-                    <h2 class="ws-card-title">Atur Jadwal Khusus — {{ $monthLabel }}</h2>
-                    <p class="ws-card-subtitle">Pilih satu atau beberapa karyawan, lalu tentukan rentang tanggal dan shift atau libur eksplisit.</p>
+                <div class="ws-card-header-left">
+                    <h2 class="ws-card-title">Tambah Jadwal — {{ $monthLabel }}</h2>
                 </div>
-                <span class="ws-period-badge">
-                    <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-                    </svg>
-                    {{ \Carbon\Carbon::parse($monthStart)->format('d/m/Y') }} – {{ \Carbon\Carbon::parse($monthEnd)->format('d/m/Y') }}
-                </span>
+                <button type="button" id="ws-close-builder" class="ws-btn-ghost">Tutup</button>
             </div>
 
             <div class="ws-builder-grid">
@@ -203,66 +190,46 @@
                     <div class="ws-step-header">
                         <div class="ws-step-title-wrap">
                             <span class="ws-step-number">1</span>
-                            <div>
-                                <label class="ws-step-title" for="work-users">Karyawan (pilih satu atau beberapa)</label>
-                                <p class="ws-step-desc">Centang karyawan yang akan diberikan jadwal khusus pada periode ini.</p>
-                            </div>
+                            <label class="ws-step-title" for="ws-user-search">Karyawan</label>
                         </div>
-                        <span class="ws-selected-badge" id="ws-selected-count">{{ count($selectedUsers) }} dipilih</span>
+                        <span class="ws-selected-badge" id="ws-selected-count" aria-live="polite">{{ $selectedUsers->count() }} dipilih</span>
                     </div>
 
-                    {{-- Native multi-select kept in DOM for form submission & accessibility/test compatibility --}}
+                    {{-- Kontrak POST tetap users[]: select tersembunyi diisi JS dari pilihan (ID); dipulihkan dari old('users'). --}}
                     <select id="work-users" name="users[]" multiple required class="ws-sr-only" tabindex="-1" aria-hidden="true">
-                        @foreach(($allUsers ?? $users) as $user)
-                            <option value="{{ $user->id }}" @selected(in_array($user->id, $selectedUsers, true))>{{ $user->name }}</option>
+                        @foreach($selectedUsers as $user)
+                            <option value="{{ $user->id }}" selected>{{ $user->name }}</option>
                         @endforeach
                     </select>
 
                     <div class="ws-user-picker">
                         <div class="ws-user-picker-toolbar">
-                            <div class="ws-user-search-wrap">
-                                <svg class="ws-user-search-icon" width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                                </svg>
-                                <input
-                                    type="search"
-                                    id="ws-user-search"
-                                    name="q"
-                                    value="{{ old('q', $search ?? '') }}"
-                                    placeholder="Cari nama karyawan..."
-                                    autocomplete="off"
-                                    aria-label="Cari karyawan"
-                                    data-schedule-live-search
-                                    class="ws-user-search-input">
+                            <div class="ws-user-search-wrap ws-combo">
+                                <div class="ws-input-box">
+                                    <svg class="ws-user-search-icon" width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                                    </svg>
+                                    <input
+                                        type="search"
+                                        id="ws-user-search"
+                                        placeholder="Cari nama karyawan…"
+                                        autocomplete="off"
+                                        role="combobox"
+                                        aria-autocomplete="list"
+                                        aria-expanded="false"
+                                        aria-controls="ws-user-suggestions"
+                                        data-suggest-url="{{ route('hr.work-schedules.employees') }}"
+                                        class="ws-user-search-input">
+                                </div>
+                                <ul id="ws-user-suggestions" class="ws-suggest" role="listbox" aria-label="Saran karyawan" aria-multiselectable="true" hidden></ul>
                             </div>
                             <div class="ws-user-bulk-btns">
                                 <button type="button" id="ws-select-all-users" class="ws-btn-ghost">Pilih Semua</button>
-                                <button type="button" id="ws-clear-all-users" class="ws-btn-ghost">Reset</button>
+                                <button type="button" id="ws-clear-all-users" class="ws-btn-ghost ws-btn-ghost--danger" @if($selectedUsers->isEmpty()) hidden @endif>Reset</button>
                             </div>
                         </div>
-
-                        <div data-schedule-results aria-live="polite" aria-busy="false">
-                            <div class="ws-user-list" id="ws-user-list" role="group" aria-label="Daftar karyawan">
-                                @forelse($users as $user)
-                                    @php
-                                        $isChecked = in_array($user->id, $selectedUsers, true);
-                                    @endphp
-                                    <label class="ws-user-item {{ $isChecked ? 'is-selected' : '' }}" data-user-name="{{ strtolower($user->name) }}">
-                                        <input
-                                            type="checkbox"
-                                            value="{{ $user->id }}"
-                                            class="ws-user-checkbox user-schedule-checkbox"
-                                            @checked($isChecked)>
-                                        <span class="ws-user-avatar">{{ strtoupper(substr($user->name, 0, 1)) }}</span>
-                                        <span class="ws-user-name">{{ $user->name }}</span>
-                                    </label>
-                                @empty
-                                    <div class="ws-user-empty">
-                                        {{ ($search ?? '') !== '' ? 'Tidak ditemukan karyawan yang cocok dengan pencarian.' : 'Tidak ada data karyawan aktif.' }}
-                                    </div>
-                                @endforelse
-                            </div>
-                        </div>
+                        <p id="ws-user-status" class="ws-suggest-status" role="status" aria-live="polite" hidden></p>
+                        <ul id="ws-user-chips" class="ws-chips" aria-label="Karyawan terpilih"></ul>
                     </div>
                 </div>
 
@@ -271,13 +238,10 @@
                     <div class="ws-step-header">
                         <div class="ws-step-title-wrap">
                             <span class="ws-step-number">2</span>
-                            <div>
-                                <h3 class="ws-step-title">Rentang Tanggal &amp; Shift</h3>
-                                <p class="ws-step-desc">Tambahkan satu atau beberapa rentang tanggal dalam bulan {{ $monthLabel }}.</p>
-                            </div>
+                            <h3 class="ws-step-title">Kelompok &amp; Rentang</h3>
                         </div>
                         <button type="button" id="work-add" class="ws-btn ws-btn--outline">
-                            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
                             </svg>
                             Tambah rentang
@@ -287,14 +251,23 @@
                     <label class="ws-field-label" for="work-group-name">Nama Kelompok</label>
                     <input type="text" id="work-group-name" name="group_name" value="{{ old('group_name') }}" maxlength="255" required class="ws-input" placeholder="Nama kelompok">
 
-                    <div class="ws-info-banner">
-                        <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                        </svg>
-                        <p>
-                            Tambahkan rentang tanpa tumpang tindih. Untuk menyesuaikan satu hari, buat rentang khusus tanggal tersebut. Hari libur master ditampilkan sebagai libur; untuk bekerja pilih shift lain yang memiliki jam pada hari itu.
-                        </p>
-                    </div>
+                    @if($workLocationReady)
+                        {{-- Satu lokasi kerja untuk semua karyawan dan rentang dalam kelompok ini. --}}
+                        <label class="ws-field-label" for="work-location-search">Lokasi</label>
+                        <input type="hidden" id="work-location-id" name="work_location_id" value="{{ $selectedLocation?->id }}">
+                        <div class="ws-combo ws-location-combo">
+                            <input type="search" id="work-location-search" value="{{ $selectedLocation?->name }}"
+                                placeholder="Cari lokasi (opsional)…" autocomplete="off" class="ws-input"
+                                role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="work-location-suggestions"
+                                aria-describedby="work-location-status" data-suggest-url="{{ route('hr.work-schedules.locations') }}">
+                            <button type="button" id="work-location-clear" class="ws-btn-ghost" @unless($selectedLocation) hidden @endunless>Kosongkan</button>
+                            <ul id="work-location-suggestions" class="ws-suggest" role="listbox" aria-label="Saran lokasi" hidden></ul>
+                        </div>
+                        <p id="work-location-status" class="ws-suggest-status" role="status" aria-live="polite">{{ $selectedLocation ? 'Terpilih: '.$selectedLocation->name : 'Tanpa lokasi' }}</p>
+                        @error('work_location_id')
+                            <p class="ws-field-note ws-field-note--error" role="alert">{{ $message }}</p>
+                        @enderror
+                    @endif
 
                     <div id="work-ranges" class="ws-ranges-list">
                         @foreach($initialRanges as $index => $range)
@@ -360,14 +333,11 @@
                     </div>
 
                     <div class="ws-form-footer">
-                        <div class="ws-form-hint">
-                            Bentrokan akan ditampilkan jika jadwal tersimpan perlu diganti.
-                        </div>
                         <button type="submit" id="ws-save-schedule" class="ws-btn ws-btn--submit">
-                            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
+                            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
                             </svg>
-                            Simpan
+                            Simpan Jadwal
                         </button>
                     </div>
                 </div>
@@ -377,10 +347,7 @@
         {{-- Saved Schedules Table Card --}}
         <div class="ws-card ws-saved-card">
             <div class="ws-saved-header">
-                <div>
-                    <h2 class="ws-card-title">Jadwal tersimpan</h2>
-                    <p class="ws-card-subtitle">Daftar jadwal khusus karyawan pada bulan {{ $monthLabel }}</p>
-                </div>
+                <h2 class="ws-card-title">Jadwal Tersimpan · {{ $monthLabel }}</h2>
 
                 <div class="ws-saved-filters">
                     <div class="ws-saved-search-wrap">
@@ -392,7 +359,7 @@
                             id="ws-table-search"
                             name="schedule_q"
                             value="{{ $scheduleSearch ?? '' }}"
-                            placeholder="Cari kelompok / karyawan / shift..."
+                            placeholder="Cari kelompok / karyawan / shift…"
                             autocomplete="off"
                             data-saved-schedule-live-search
                             class="ws-user-search-input">
@@ -410,17 +377,14 @@
             </div>
 
             <div class="lm-table-wrap" data-saved-schedule-results aria-live="polite" aria-busy="false">
-                @if($scheduleSearch !== '' || in_array($statusFilter, ['kerja', 'libur'], true))
-                    <p class="ws-card-subtitle">Jumlah karyawan dan tanggal unik menunjukkan jadwal yang sesuai pencarian dan filter status.</p>
-                @endif
                 <table class="lm-data-table" id="ws-saved-table">
                     <thead>
                         <tr>
-                            <th>Nama Kelompok</th>
-                            <th>Jumlah Karyawan</th>
-                            <th>Jumlah Tanggal Terjadwal</th>
+                            <th>Kelompok</th>
+                            <th>Karyawan</th>
+                            <th>Tanggal</th>
                             <th>Status</th>
-                            <th>Tindakan</th>
+                            <th>Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -431,28 +395,21 @@
                                 $dateCount = $groupSchedules->map(fn ($schedule) => $schedule->work_date->toDateString())->unique()->count();
                             @endphp
                             <tr>
-                                <td><div class="lm-employee-name">{{ $groupName }}</div></td>
-                                <td>{{ $employeeCount }} karyawan</td>
-                                <td>{{ $dateCount }} tanggal</td>
+                                <td data-label="Kelompok"><div class="lm-employee-name">{{ $groupName }}</div></td>
+                                <td data-label="Karyawan">{{ $employeeCount }} karyawan</td>
+                                <td data-label="Tanggal">{{ $dateCount }} tanggal</td>
                                 @php($scope = $groupScopes[$groupId] ?? null)
-                                <td><span class="lm-badge {{ $aktif === 'nonaktif' ? 'lm-badge--holiday' : 'lm-badge--success' }}">{{ $aktif === 'nonaktif' ? 'Nonaktif' : 'Aktif' }}</span></td>
-                                <td class="ws-row-actions">
+                                <td data-label="Status"><span class="lm-badge {{ $aktif === 'nonaktif' ? 'lm-badge--holiday' : 'lm-badge--success' }}">{{ $aktif === 'nonaktif' ? 'Nonaktif' : 'Aktif' }}</span></td>
+                                <td data-label="Aksi" class="ws-row-actions">
                                     <div class="ws-action-group">
                                         <a href="{{ route('hr.work-schedules.preview', ['month' => $month, 'group_id' => $groupId] + ($aktif === 'nonaktif' ? ['aktif' => 'nonaktif'] : [])) }}"
                                             class="ws-action-btn ws-action-btn--detail">
-                                            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
-                                            </svg>
-                                            <span>Lihat Detail</span>
+                                            <span>Detail</span>
                                         </a>
                                         @if($lifecycleReady && $aktif === 'aktif' && $scope)
-                                            <a href="{{ route('hr.work-schedules.edit', ['month' => $month, 'group_id' => $groupId]) }}"
+                                            <a href="{{ route('hr.work-schedules.edit', ['month' => $month, 'group_id' => $groupId, 'return' => 'index']) }}"
                                                 class="ws-action-btn ws-action-btn--edit"
                                                 aria-label="Edit kelompok {{ $groupName }}">
-                                                <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
-                                                </svg>
                                                 <span>Edit</span>
                                             </a>
                                             <button type="button" class="ws-action-btn ws-action-btn--danger" data-ws-deactivate
@@ -460,9 +417,6 @@
                                                 data-title="{{ $groupName }} · {{ $monthLabel }}"
                                                 data-employees="{{ $scope['employees'] }}" data-dates="{{ $scope['dates'] }}" data-records="{{ $scope['records'] }}"
                                                 aria-label="Nonaktifkan kelompok {{ $groupName }}">
-                                                <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/>
-                                                </svg>
                                                 <span>Nonaktifkan</span>
                                             </button>
                                         @endif
@@ -473,18 +427,9 @@
                             <tr>
                                 <td colspan="5">
                                     <div class="lm-empty">
-                                        <div class="lm-empty-icon">
-                                            <svg width="32" height="32" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-                                            </svg>
+                                        <div class="lm-empty-title">
+                                            {{ ($scheduleSearch !== '' || in_array($statusFilter, ['kerja', 'libur'], true)) ? 'Tidak ada jadwal yang cocok.' : 'Belum ada jadwal khusus bulan ini.' }}
                                         </div>
-                                        @if($scheduleSearch !== '' || in_array($statusFilter, ['kerja', 'libur'], true))
-                                            <div class="lm-empty-title">Tidak ada jadwal yang sesuai pencarian atau filter.</div>
-                                            <div class="lm-empty-sub">Coba ubah pencarian atau filter status pada bulan ini.</div>
-                                        @else
-                                            <div class="lm-empty-title">Belum ada jadwal khusus bulan ini.</div>
-                                            <div class="lm-empty-sub">Karyawan yang tidak memiliki jadwal khusus pada tanggal tertentu akan mengikuti jadwal reguler.</div>
-                                        @endif
                                     </div>
                                 </td>
                             </tr>
@@ -512,6 +457,23 @@
                     monthInput.value = `${yearSelect.value}-${monthSelect.value.padStart(2, '0')}`;
                 };
                 monthForm?.addEventListener('submit', syncPeriodValue);
+                monthSelect.addEventListener('change', () => { syncPeriodValue(); monthForm?.submit(); });
+                yearSelect.addEventListener('change', () => { syncPeriodValue(); monthForm?.submit(); });
+            }
+
+            const toggleBuilderBtn = document.getElementById('ws-toggle-builder');
+            const closeBuilderBtn = document.getElementById('ws-close-builder');
+            const builderForm = document.getElementById('ws-builder-form');
+            if (toggleBuilderBtn && builderForm) {
+                const setBuilderOpen = (open) => {
+                    builderForm.hidden = !open;
+                    toggleBuilderBtn.setAttribute('aria-expanded', String(open));
+                    if (open) {
+                        builderForm.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    }
+                };
+                toggleBuilderBtn.addEventListener('click', () => setBuilderOpen(builderForm.hidden));
+                closeBuilderBtn?.addEventListener('click', () => setBuilderOpen(false));
             }
         })();
     </script>
@@ -695,171 +657,332 @@
                     updateRemoveButtonsState();
                 }
 
-                // 2. Employee Multi-Select Sync & AJAX Live Search (like /hr/schedules)
-                const selectEl = document.getElementById('work-users');
-                const results = document.querySelector('[data-schedule-results]');
+                // 2. Pencarian AJAX karyawan (banyak) dan lokasi (satu) — terpisah dari filter tabel jadwal tersimpan.
+                // Satu helper combobox: debounce, abort permintaan usang, klik/sentuh/keyboard, status memuat/kosong/gagal.
+                function createSuggest({ input, list, status, onPick, isSelected = () => false, idle = '' }) {
+                    let timer = null;
+                    let controller = null;
+                    let token = 0;
+                    let items = [];
+                    let active = -1;
+                    let last = { q: null, hasMore: true, data: [] };
+
+                    const setStatusText = (text) => {
+                        status.textContent = text;
+                        if (status.id === 'ws-user-status') {
+                            status.hidden = text === '';
+                        }
+                    };
+                    const setOpen = (open) => {
+                        list.hidden = !open;
+                        input.setAttribute('aria-expanded', String(open));
+                        if (!open) input.removeAttribute('aria-activedescendant');
+                    };
+                    const setActive = (index) => {
+                        active = index;
+                        list.querySelectorAll('[role="option"]').forEach((el, i) => el.classList.toggle('is-active', i === index));
+                        const el = list.querySelectorAll('[role="option"]')[index];
+                        if (el) {
+                            input.setAttribute('aria-activedescendant', el.id);
+                            el.scrollIntoView({ block: 'nearest' });
+                        } else {
+                            input.removeAttribute('aria-activedescendant');
+                        }
+                    };
+                    const render = () => {
+                        list.replaceChildren(...items.map((item, i) => {
+                            const selectedNow = isSelected(item);
+                            const li = document.createElement('li');
+                            li.id = `${list.id}-${item.id}`;
+                            li.setAttribute('role', 'option');
+                            li.setAttribute('aria-selected', String(selectedNow));
+                            li.className = 'ws-suggest-item' + (selectedNow ? ' is-selected' : '');
+                            li.dataset.index = String(i);
+                            const nameSpan = document.createElement('span');
+                            nameSpan.className = 'ws-suggest-name';
+                            nameSpan.textContent = item.name;
+                            li.append(nameSpan);
+                            if (selectedNow) {
+                                const check = document.createElement('span');
+                                check.className = 'ws-suggest-check';
+                                check.textContent = 'Dipilih';
+                                li.append(check);
+                            }
+                            return li;
+                        }));
+                        setOpen(items.length > 0);
+                        setActive(-1);
+                    };
+                    const pick = (index) => {
+                        const item = items[index];
+                        if (!item) return;
+                        onPick(item);
+                        render();
+                        setActive(index);
+                    };
+
+                    async function fetchItems(q, all = false) {
+                        controller?.abort();
+                        const current = new AbortController();
+                        controller = current;
+                        const mine = ++token;
+                        const url = new URL(input.dataset.suggestUrl, window.location.origin);
+                        if (q !== '') url.searchParams.set('q', q);
+                        if (all) url.searchParams.set('all', '1');
+                        const response = await fetch(url, {
+                            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                            credentials: 'same-origin',
+                            signal: current.signal,
+                        });
+                        if (!response.ok) throw new Error('HTTP ' + response.status);
+                        const json = await response.json();
+                        // Respons dari ketikan sebelumnya diabaikan.
+                        if (mine !== token) throw new DOMException('stale', 'AbortError');
+                        return { data: json.data || [], hasMore: !!json.has_more };
+                    }
+
+                    async function search() {
+                        const q = input.value.trim();
+                        setStatusText('Memuat…');
+                        try {
+                            const result = await fetchItems(q);
+                            last = { q, ...result };
+                            items = result.data;
+                            render();
+                            setStatusText(items.length ? (result.hasMore ? `Menampilkan ${items.length} hasil teratas.` : '') : 'Tidak ada hasil.');
+                        } catch (error) {
+                            if (error.name === 'AbortError') return;
+                            items = [];
+                            setOpen(false);
+                            setStatusText('Gagal memuat. Coba lagi.');
+                        }
+                    }
+
+                    input.addEventListener('input', () => {
+                        clearTimeout(timer);
+                        timer = setTimeout(search, 250);
+                    });
+                    input.addEventListener('focus', () => {
+                        if (items.length) setOpen(true);
+                    });
+                    input.addEventListener('keydown', (event) => {
+                        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                            if (list.hidden && items.length) setOpen(true);
+                            if (!items.length) return;
+                            event.preventDefault();
+                            const step = event.key === 'ArrowDown' ? 1 : -1;
+                            setActive((active + step + items.length) % items.length);
+                        } else if (event.key === 'Enter') {
+                            // Enter tidak pernah mengirim form dari kolom pencarian.
+                            event.preventDefault();
+                            if (active >= 0) pick(active);
+                            else if (items.length === 1) pick(0);
+                        } else if (event.key === 'Escape') {
+                            setOpen(false);
+                        }
+                    });
+                    // mousedown mempertahankan fokus input; click bekerja untuk mouse dan sentuhan.
+                    list.addEventListener('mousedown', (event) => event.preventDefault());
+                    list.addEventListener('click', (event) => {
+                        const option = event.target.closest('[role="option"]');
+                        if (option) pick(Number(option.dataset.index));
+                    });
+                    document.addEventListener('click', (event) => {
+                        if (!input.closest('.ws-combo')?.contains(event.target)) setOpen(false);
+                    });
+
+                    return {
+                        rerender: () => { if (items.length && !list.hidden) render(); },
+                        reset: () => { items = []; setOpen(false); setStatusText(idle); },
+                        // Seluruh hasil untuk teks aktif: pakai hasil terakhir bila tidak terpotong, selain itu ambil lengkap.
+                        async all() {
+                            const q = input.value.trim();
+                            if (last.q === q && !last.hasMore) return last.data;
+                            setStatusText('Memuat…');
+                            const result = await fetchItems(q, true);
+                            setStatusText('');
+                            return result.data;
+                        },
+                        setStatus: (text) => { setStatusText(text); },
+                    };
+                }
+
+                const usersSelect = document.getElementById('work-users');
+                const userSearch = document.getElementById('ws-user-search');
+                if (usersSelect && userSearch) {
+                    const chips = document.getElementById('ws-user-chips');
+                    const countBadge = document.getElementById('ws-selected-count');
+                    const clearAllBtn = document.getElementById('ws-clear-all-users');
+                    // Pilihan berdasarkan ID; dipulihkan dari option old('users') yang dirender server.
+                    const selected = new Map(Array.from(usersSelect.options, (opt) => [String(opt.value), opt.textContent]));
+
+                    const sync = () => {
+                        usersSelect.replaceChildren(...Array.from(selected, ([id, name]) => {
+                            const opt = new Option(name, id, true, true);
+                            return opt;
+                        }));
+                        chips.replaceChildren(...Array.from(selected, ([id, name]) => {
+                            const li = document.createElement('li');
+                            li.className = 'ws-chip';
+                            const label = document.createElement('span');
+                            label.textContent = name;
+                            const remove = document.createElement('button');
+                            remove.type = 'button';
+                            remove.className = 'ws-chip-remove';
+                            remove.dataset.userId = id;
+                            remove.setAttribute('aria-label', `Hapus ${name}`);
+                            remove.textContent = '×';
+                            li.append(label, remove);
+                            return li;
+                        }));
+                        if (countBadge) countBadge.textContent = `${selected.size} dipilih`;
+                        if (clearAllBtn) clearAllBtn.hidden = selected.size === 0;
+                        userSuggest.rerender();
+                    };
+
+                    const userSuggest = createSuggest({
+                        input: userSearch,
+                        list: document.getElementById('ws-user-suggestions'),
+                        status: document.getElementById('ws-user-status'),
+                        isSelected: (item) => selected.has(String(item.id)),
+                        onPick: (item) => {
+                            const key = String(item.id);
+                            if (selected.has(key)) selected.delete(key);
+                            else selected.set(key, item.name);
+                            sync();
+                        },
+                    });
+
+                    chips.addEventListener('click', (event) => {
+                        const button = event.target.closest('.ws-chip-remove');
+                        if (!button) return;
+                        selected.delete(button.dataset.userId);
+                        sync();
+                        userSearch.focus();
+                    });
+
+                    document.getElementById('ws-select-all-users')?.addEventListener('click', async (event) => {
+                        const button = event.currentTarget;
+                        button.disabled = true;
+                        try {
+                            const all = await userSuggest.all();
+                            all.forEach((item) => selected.set(String(item.id), item.name));
+                            sync();
+                            userSuggest.setStatus(`${all.length} karyawan ditambahkan.`);
+                        } catch (error) {
+                            if (error.name !== 'AbortError') userSuggest.setStatus('Gagal memuat. Coba lagi.');
+                        } finally {
+                            button.disabled = false;
+                        }
+                    });
+
+                    document.getElementById('ws-clear-all-users')?.addEventListener('click', () => {
+                        selected.clear();
+                        sync();
+                    });
+
+                    sync();
+                }
+
+                const locationSearch = document.getElementById('work-location-search');
+                const locationId = document.getElementById('work-location-id');
+                if (locationSearch && locationId) {
+                    const clearButton = document.getElementById('work-location-clear');
+                    const locationStatus = document.getElementById('work-location-status');
+                    let pickedName = locationId.value ? locationSearch.value : '';
+
+                    const setLocation = (item) => {
+                        locationId.value = item ? String(item.id) : '';
+                        pickedName = item ? item.name : '';
+                        locationSearch.value = pickedName;
+                        clearButton.hidden = !item;
+                        locationSuggest.reset();
+                        locationStatus.textContent = item ? `Terpilih: ${item.name}` : 'Tanpa lokasi kerja';
+                    };
+
+                    const locationSuggest = createSuggest({
+                        input: locationSearch,
+                        list: document.getElementById('work-location-suggestions'),
+                        status: locationStatus,
+                        idle: 'Tanpa lokasi kerja',
+                        isSelected: (item) => String(item.id) === locationId.value,
+                        onPick: (item) => setLocation(item),
+                    });
+
+                    // Teks diubah setelah memilih: ID dikosongkan sampai hasil lain dipilih.
+                    locationSearch.addEventListener('input', () => {
+                        if (locationId.value && locationSearch.value !== pickedName) {
+                            locationId.value = '';
+                            pickedName = '';
+                            clearButton.hidden = true;
+                        }
+                    });
+                    clearButton?.addEventListener('click', () => {
+                        setLocation(null);
+                        locationSearch.focus();
+                    });
+                }
+
+                // 3. Pencarian & filter tabel Jadwal tersimpan (schedule_q, Aktif/Nonaktif, Status).
                 const savedResults = document.querySelector('[data-saved-schedule-results]');
-                const searchInput = document.querySelector('[data-schedule-live-search]');
                 const tableSearch = document.querySelector('[data-saved-schedule-live-search]');
                 const tableStatus = document.getElementById('ws-table-status');
                 const tableAktif = document.getElementById('ws-table-aktif');
-                const countBadge = document.getElementById('ws-selected-count');
-                const selectAllBtn = document.getElementById('ws-select-all-users');
-                const clearAllBtn = document.getElementById('ws-clear-all-users');
                 const indexBaseUrl = @json(route('hr.work-schedules.index'));
                 const displayedMonth = @json($month);
 
-                if (selectEl && results) {
-                    const optionsByValue = new Map(
-                        Array.from(selectEl.options).map((opt) => [String(opt.value), opt])
-                    );
+                if (savedResults) {
+                    let savedTimer;
+                    let savedRequest;
 
-                    const selectedUserIds = new Set(
-                        Array.from(selectEl.selectedOptions, (opt) => String(opt.value))
-                    );
-
-                    let searchTimer;
-                    let searchRequest;
-
-                    const syncSelection = () => {
-                        const checkboxes = Array.from(results.querySelectorAll('.user-schedule-checkbox'));
-                        checkboxes.forEach((cb) => {
-                            const isChecked = selectedUserIds.has(String(cb.value));
-                            cb.checked = isChecked;
-                            cb.closest('.ws-user-item')?.classList.toggle('is-selected', isChecked);
-                        });
-
-                        optionsByValue.forEach((opt, val) => {
-                            opt.selected = selectedUserIds.has(val);
-                        });
-
-                        if (countBadge) {
-                            countBadge.textContent = `${selectedUserIds.size} dipilih`;
-                        }
-                    };
-
-                    results.addEventListener('change', (event) => {
-                        if (event.target.classList.contains('user-schedule-checkbox')) {
-                            const val = String(event.target.value);
-                            if (event.target.checked) {
-                                selectedUserIds.add(val);
-                            } else {
-                                selectedUserIds.delete(val);
-                            }
-                            syncSelection();
-                        }
-                    });
-
-                    selectEl.addEventListener('change', () => {
-                        selectedUserIds.clear();
-                        Array.from(selectEl.selectedOptions).forEach((opt) => {
-                            selectedUserIds.add(String(opt.value));
-                        });
-                        syncSelection();
-                    });
-
-                    selectAllBtn?.addEventListener('click', () => {
-                        results.querySelectorAll('.user-schedule-checkbox').forEach((cb) => {
-                            selectedUserIds.add(String(cb.value));
-                        });
-                        syncSelection();
-                    });
-
-                    clearAllBtn?.addEventListener('click', () => {
-                        selectedUserIds.clear();
-                        syncSelection();
-                    });
-
-                    async function loadScheduleResults(targetContainer = results) {
+                    async function loadSavedResults() {
                         const url = new URL(indexBaseUrl, window.location.origin);
                         url.searchParams.set('month', displayedMonth);
-
-                        const qVal = (searchInput?.value || '').trim();
-                        if (qVal !== '') {
-                            url.searchParams.set('q', qVal);
-                        }
-
                         const scheduleQVal = (tableSearch?.value || '').trim();
-                        if (scheduleQVal !== '') {
-                            url.searchParams.set('schedule_q', scheduleQVal);
-                        }
-
-                        const aktifVal = (tableAktif?.value || '').trim();
-                        if (aktifVal === 'nonaktif') {
-                            url.searchParams.set('aktif', aktifVal);
-                        }
-
+                        if (scheduleQVal !== '') url.searchParams.set('schedule_q', scheduleQVal);
+                        if ((tableAktif?.value || '') === 'nonaktif') url.searchParams.set('aktif', 'nonaktif');
                         const statusVal = (tableStatus?.value || '').trim();
-                        if (statusVal !== '') {
-                            url.searchParams.set('status', statusVal);
-                        }
+                        if (statusVal !== '') url.searchParams.set('status', statusVal);
 
-                        searchRequest?.abort();
+                        savedRequest?.abort();
                         const currentRequest = new AbortController();
-                        searchRequest = currentRequest;
-
-                        targetContainer?.classList.add('is-loading');
-                        targetContainer?.setAttribute('aria-busy', 'true');
+                        savedRequest = currentRequest;
+                        savedResults.classList.add('is-loading');
+                        savedResults.setAttribute('aria-busy', 'true');
 
                         try {
                             const response = await fetch(url, {
                                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
                                 signal: currentRequest.signal,
                             });
-                            if (!response.ok) throw new Error('Pencarian karyawan gagal');
-
+                            if (!response.ok) throw new Error('Pencarian jadwal gagal');
                             const documentResult = new DOMParser().parseFromString(await response.text(), 'text/html');
-                            const nextUserResults = documentResult.querySelector('[data-schedule-results]');
                             const nextSavedResults = documentResult.querySelector('[data-saved-schedule-results]');
-
-                            if (nextUserResults && results) {
-                                results.innerHTML = nextUserResults.innerHTML;
-                            }
-                            if (nextSavedResults && savedResults) {
-                                savedResults.innerHTML = nextSavedResults.innerHTML;
-                            }
-
+                            if (nextSavedResults) savedResults.innerHTML = nextSavedResults.innerHTML;
                             window.history.replaceState(null, '', url);
-                            syncSelection();
                         } catch (error) {
                             if (error.name !== 'AbortError') console.error(error);
                         } finally {
-                            if (searchRequest === currentRequest) {
-                                targetContainer?.classList.remove('is-loading');
-                                targetContainer?.setAttribute('aria-busy', 'false');
+                            if (savedRequest === currentRequest) {
+                                savedResults.classList.remove('is-loading');
+                                savedResults.setAttribute('aria-busy', 'false');
                             }
                         }
                     }
 
-                    searchInput?.addEventListener('keydown', (event) => {
+                    tableSearch?.addEventListener('input', () => {
+                        clearTimeout(savedTimer);
+                        savedTimer = setTimeout(loadSavedResults, 350);
+                    });
+                    tableSearch?.addEventListener('keydown', (event) => {
                         if (event.key === 'Enter') {
                             event.preventDefault();
-                            clearTimeout(searchTimer);
-                            loadScheduleResults(results);
+                            clearTimeout(savedTimer);
+                            loadSavedResults();
                         }
                     });
-
-                    searchInput?.addEventListener('input', () => {
-                        clearTimeout(searchTimer);
-                        searchTimer = setTimeout(() => loadScheduleResults(results), 350);
-                    });
-
-                    tableSearch?.addEventListener('input', () => {
-                        clearTimeout(searchTimer);
-                        searchTimer = setTimeout(() => loadScheduleResults(savedResults), 350);
-                    });
-
-                    tableAktif?.addEventListener('change', () => {
-                        clearTimeout(searchTimer);
-                        loadScheduleResults(savedResults);
-                    });
-
-                    tableStatus?.addEventListener('change', () => {
-                        clearTimeout(searchTimer);
-                        loadScheduleResults(savedResults);
-                    });
-
-                    syncSelection();
+                    tableAktif?.addEventListener('change', () => { clearTimeout(savedTimer); loadSavedResults(); });
+                    tableStatus?.addEventListener('change', () => { clearTimeout(savedTimer); loadSavedResults(); });
                 }
             })();
         </script>
@@ -1117,14 +1240,15 @@
         .ws-card {
             background: var(--white, #fff);
             border: 1px solid var(--border-light, #e2e8f0);
-            border-radius: 16px;
+            border-radius: 14px;
             box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
             margin-bottom: 20px;
-            overflow: hidden;
+            overflow: visible;
         }
         .ws-card-header {
             padding: 16px 20px;
             border-bottom: 1px solid var(--border-light, #e2e8f0);
+            border-radius: 13px 13px 0 0;
             display: flex;
             flex-direction: column;
             gap: 10px;
@@ -1230,19 +1354,17 @@
         }
 
         /* Employee Picker */
-        [data-schedule-results],
         [data-saved-schedule-results] {
             transition: opacity 0.15s ease;
         }
-        [data-schedule-results].is-loading,
         [data-saved-schedule-results].is-loading {
             opacity: 0.55;
             pointer-events: none;
         }
         .ws-user-picker {
-            border: 1.5px solid var(--border, #cbd5e1);
-            border-radius: 14px;
-            overflow: hidden;
+            border: 1px solid var(--border, #cbd5e1);
+            border-radius: 12px;
+            overflow: visible;
             background: var(--white, #fff);
         }
         .ws-user-picker-toolbar {
@@ -1252,12 +1374,20 @@
             gap: 8px;
             padding: 10px 12px;
             background: var(--gray-50, #f8fafc);
+            border-radius: 11px;
+        }
+        .ws-user-picker:has(.ws-chips:not(:empty)) .ws-user-picker-toolbar,
+        .ws-user-picker:has(.ws-suggest-status:not([hidden])) .ws-user-picker-toolbar {
             border-bottom: 1px solid var(--border-light, #e2e8f0);
+            border-radius: 11px 11px 0 0;
         }
         .ws-user-search-wrap {
             position: relative;
-            flex: 1;
-            min-width: 180px;
+            flex: 1 1 220px;
+            min-width: 0;
+        }
+        .ws-input-box {
+            position: relative;
         }
         .ws-user-search-icon {
             position: absolute;
@@ -1269,13 +1399,16 @@
         }
         .ws-user-search-input {
             width: 100%;
-            padding: 8px 12px 8px 34px;
+            box-sizing: border-box;
+            height: 38px;
+            padding: 0 12px 0 34px;
             border: 1px solid var(--border, #cbd5e1);
-            border-radius: 10px;
+            border-radius: 9px;
             font-size: 0.8125rem;
             color: var(--text-primary, #0f172a);
             background: var(--white, #fff);
             outline: none;
+            font-family: inherit;
         }
         .ws-user-search-input:focus {
             border-color: var(--primary, #145da0);
@@ -1284,86 +1417,112 @@
         .ws-user-bulk-btns {
             display: flex;
             gap: 6px;
+            flex-shrink: 0;
         }
         .ws-btn-ghost {
-            padding: 6px 10px;
-            border-radius: 8px;
+            height: 38px;
+            padding: 0 12px;
+            border-radius: 9px;
             border: 1px solid var(--border, #cbd5e1);
             background: var(--white, #fff);
             color: var(--text-secondary, #334155);
-            font-size: 0.75rem;
+            font-size: 0.78rem;
             font-weight: 600;
             cursor: pointer;
             transition: all 0.15s ease;
+            white-space: nowrap;
         }
         .ws-btn-ghost:hover {
             border-color: var(--primary, #145da0);
             color: var(--primary, #145da0);
         }
-
-        .ws-user-list {
-            max-height: 290px;
-            overflow-y: auto;
-            padding: 8px;
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-            gap: 6px;
+        .ws-btn-ghost--danger:hover {
+            border-color: #fecaca;
+            background: #fef2f2;
+            color: #dc2626;
         }
-        .ws-user-item {
+
+        /* Saran pencarian (floating di bawah input) dan chip pilihan */
+        .ws-combo { position: relative; }
+        .ws-location-combo { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .ws-location-combo .ws-input { flex: 1 1 220px; min-width: 0; }
+        .ws-btn-ghost[hidden] { display: none; }
+        .ws-suggest {
+            position: absolute;
+            top: calc(100% + 4px);
+            left: 0;
+            right: 0;
+            z-index: 40;
+            list-style: none;
+            margin: 0;
+            padding: 4px;
+            max-height: 240px;
+            overflow-y: auto;
+            border: 1px solid var(--border, #cbd5e1);
+            border-radius: 10px;
+            background: var(--white, #fff);
+            box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+        }
+        .ws-suggest[hidden] { display: none; }
+        .ws-suggest-item {
             display: flex;
             align-items: center;
-            gap: 9px;
+            justify-content: space-between;
+            gap: 8px;
             padding: 8px 10px;
-            border-radius: 10px;
-            border: 1px solid transparent;
-            background: var(--gray-50, #f8fafc);
-            cursor: pointer;
-            transition: all 0.15s ease;
-            user-select: none;
-        }
-        .ws-user-item:hover {
-            border-color: rgba(20, 93, 160, 0.3);
-            background: rgba(20, 93, 160, 0.04);
-        }
-        .ws-user-item.is-selected {
-            border-color: var(--primary, #145da0);
-            background: rgba(20, 93, 160, 0.08);
-        }
-        .ws-user-checkbox {
-            width: 16px;
-            height: 16px;
-            accent-color: var(--primary, #145da0);
-            cursor: pointer;
-            flex-shrink: 0;
-        }
-        .ws-user-avatar {
-            width: 28px;
-            height: 28px;
             border-radius: 8px;
-            background: rgba(20, 93, 160, 0.12);
-            color: var(--primary, #145da0);
-            font-size: 0.75rem;
-            font-weight: 700;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-        }
-        .ws-user-name {
             font-size: 0.8125rem;
             font-weight: 600;
             color: var(--text-primary, #0f172a);
-            line-height: 1.25;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
+            cursor: pointer;
+            overflow-wrap: anywhere;
         }
-        .ws-user-empty {
-            padding: 20px;
-            text-align: center;
-            font-size: 0.8125rem;
-            color: var(--text-muted, #64748b);
+        .ws-suggest-item:hover,
+        .ws-suggest-item.is-active { background: rgba(20, 93, 160, 0.08); }
+        .ws-suggest-item.is-active { outline: 2px solid var(--primary, #145da0); outline-offset: -2px; }
+        .ws-suggest-item.is-selected { background: rgba(20, 93, 160, 0.06); color: var(--primary-dark, #0a3d62); }
+        .ws-suggest-name { min-width: 0; }
+        .ws-suggest-check {
+            flex-shrink: 0;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: rgba(20, 93, 160, 0.12);
+            color: var(--primary-dark, #0a3d62);
+            font-size: 0.6875rem;
+            font-weight: 700;
         }
+        .ws-suggest-status { margin: 0; padding: 6px 12px 0; font-size: 0.75rem; color: var(--text-muted, #64748b); }
+        .ws-suggest-status[hidden] { display: none; }
+        .ws-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 10px 12px; max-height: 180px; overflow-y: auto; }
+        .ws-chips:empty { display: none; }
+        .ws-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            max-width: 100%;
+            padding: 3px 4px 3px 10px;
+            border-radius: 999px;
+            background: rgba(20, 93, 160, 0.08);
+            border: 1px solid rgba(20, 93, 160, 0.25);
+            color: var(--primary-dark, #0a3d62);
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
+        .ws-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .ws-chip-remove {
+            width: 22px;
+            height: 22px;
+            flex-shrink: 0;
+            border: 0;
+            border-radius: 999px;
+            background: transparent;
+            color: inherit;
+            font-size: 1rem;
+            line-height: 1;
+            cursor: pointer;
+        }
+        .ws-chip-remove:hover { background: rgba(20, 93, 160, 0.15); }
+        .ws-chip-remove:focus-visible { outline: 2px solid var(--primary, #145da0); outline-offset: 1px; }
 
         /* Info Banner */
         .ws-info-banner {
@@ -1413,6 +1572,8 @@
             text-transform: uppercase;
             letter-spacing: 0.03em;
         }
+        .ws-field-note { margin: -4px 0 0; color: var(--text-muted, #64748b); font-size: 0.75rem; }
+        .ws-field-note--error { color: #b91c1c; font-weight: 600; }
         .ws-input,
         .ws-select {
             width: 100%;
@@ -1777,6 +1938,78 @@
             }
             .lm-stat-label {
                 font-size: 0.72rem;
+            }
+        }
+
+        /* Compact & Mobile-first Refinements */
+        #ws-builder-form[hidden] {
+            display: none !important;
+        }
+        .ws-btn--compact {
+            min-height: 36px;
+            padding: 7px 14px;
+            font-size: 0.8125rem;
+            border-radius: 10px;
+        }
+        .ws-form-footer {
+            justify-content: flex-end;
+        }
+        @media (max-width: 720px) {
+            #ws-saved-table thead {
+                display: none;
+            }
+            #ws-saved-table,
+            #ws-saved-table tbody,
+            #ws-saved-table tr,
+            #ws-saved-table td {
+                display: block;
+                width: 100%;
+            }
+            #ws-saved-table tbody {
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+                padding: 12px;
+            }
+            #ws-saved-table tr {
+                background: var(--white);
+                border: 1px solid var(--border);
+                border-radius: 12px;
+                padding: 12px;
+            }
+            #ws-saved-table td {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 10px;
+                padding: 5px 0;
+                border: 0 !important;
+                text-align: right;
+            }
+            #ws-saved-table td::before {
+                content: attr(data-label);
+                font-size: 0.75rem;
+                font-weight: 600;
+                color: var(--text-muted);
+                text-align: left;
+                flex-shrink: 0;
+            }
+            #ws-saved-table td[colspan] {
+                display: block;
+                text-align: center;
+                padding: 8px 0;
+            }
+            #ws-saved-table td[colspan]::before {
+                display: none;
+            }
+            #ws-saved-table td.ws-row-actions {
+                padding-top: 10px;
+                margin-top: 6px;
+                border-top: 1px solid var(--border-light) !important;
+                justify-content: flex-end;
+            }
+            #ws-saved-table td.ws-row-actions::before {
+                display: none;
             }
         }
     </style>

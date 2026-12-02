@@ -9,8 +9,8 @@ class InvPesonaTire extends Model
 {
     public const TYPES = [
         'ORI' => 'Ori',
-        'VULKANISIR_DINGIN' => 'Vulkanisir Dingin',
-        'VULKANISIR_PANAS' => 'Vulkanisir Panas',
+        'VULKANISIR_DINGIN' => 'Fulkanisir Dingin',
+        'VULKANISIR_PANAS' => 'Fulkanisir Panas',
         'VELG_BAN_SET' => 'Velg + Ban (Set)',
     ];
 

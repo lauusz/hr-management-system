@@ -237,52 +237,46 @@
         </div>
     </div>
 
-    <x-modal
-        id="modal-cancel"
-        title="Batalkan Pengajuan Lembur?"
-        type="confirm"
-        variant="danger"
-        confirmLabel="Ya, Batalkan"
-        cancelLabel="Kembali"
-        :confirmFormAction="route('supervisor.overtime-requests.destroy', $overtimeRequest)"
-        confirmFormMethod="DELETE">
-        <p>Batalkan pengajuan lembur <strong>{{ $overtimeRequest->user->name }}</strong>?</p>
+    <x-modal id="modal-cancel" title="Batalkan Pengajuan Lembur?" type="form" variant="danger">
+        <form method="POST" action="{{ route('supervisor.overtime-requests.destroy', $overtimeRequest) }}">
+            @csrf
+            @method('DELETE')
+            <p class="sov-modal-message">Batalkan pengajuan lembur <strong>{{ $overtimeRequest->user->name }}</strong>?</p>
+            <label class="sov-modal-label" for="cancel_reason">Alasan pembatalan <span class="sov-required">*</span></label>
+            <textarea name="cancel_reason" id="cancel_reason" rows="3" class="sov-form-control" maxlength="255" required placeholder="Jelaskan alasan pembatalan...">{{ old('cancel_reason') }}</textarea>
+            <div class="sov-modal-actions">
+                <button type="button" class="modal-btn modal-btn-secondary" data-modal-close="true">Kembali</button>
+                <button type="submit" class="modal-btn modal-btn-primary">Ya, Batalkan</button>
+            </div>
+        </form>
     </x-modal>
 
     {{-- MODAL APPROVE --}}
-    <x-modal
-        id="modal-approve"
-        title="Setujui Pengajuan Ini?"
-        type="confirm"
-        variant="success"
-        confirmLabel="Ya, Setujui"
-        cancelLabel="Batal"
-        :confirmFormAction="route('supervisor.overtime-requests.approve', $overtimeRequest->id)"
-        confirmFormMethod="POST">
-        <p style="margin:0; color:var(--text-primary, #374151); font-size:14px;">
-            Setujui pengajuan lembur <strong>{{ $overtimeRequest->user->name }}</strong>?
-        </p>
+    <x-modal id="modal-approve" title="Setujui Pengajuan Ini?" type="form" variant="success">
+        <form method="POST" action="{{ route('supervisor.overtime-requests.approve', $overtimeRequest->id) }}">
+            @csrf
+            <p class="sov-modal-message">Setujui pengajuan lembur <strong>{{ $overtimeRequest->user->name }}</strong>?</p>
+            <label class="sov-modal-label" for="approval_note">Keterangan persetujuan <span class="sov-required">*</span></label>
+            <textarea name="approval_note" id="approval_note" rows="3" class="sov-form-control" maxlength="255" required placeholder="Tuliskan keterangan persetujuan...">{{ old('approval_note') }}</textarea>
+            <div class="sov-modal-actions">
+                <button type="button" class="modal-btn modal-btn-secondary" data-modal-close="true">Batal</button>
+                <button type="submit" class="modal-btn modal-btn-primary">Ya, Setujui</button>
+            </div>
+        </form>
     </x-modal>
 
-    {{-- MODAL REJECT --}}
-    <x-modal
-        id="modal-reject"
-        title="Tolak Pengajuan Ini?"
-        type="confirm"
-        variant="danger"
-        confirmLabel="Ya, Tolak"
-        cancelLabel="Batal"
-        :confirmFormAction="route('supervisor.overtime-requests.reject', $overtimeRequest->id)"
-        confirmFormMethod="POST">
-        <p style="margin-bottom:14px; color:var(--text-primary, #374151); font-size:14px;">
-            Yakin menolak pengajuan lembur <strong>{{ $overtimeRequest->user->name }}</strong>?
-        </p>
-        <div>
-            <label style="display:block; font-size:13px; font-weight:600; color:var(--text-primary, #374151); margin-bottom:6px;" for="rejection_note">
-                Alasan Penolakan <span style="color:var(--error, #EF4444);">*</span>
-            </label>
-            <textarea name="rejection_note" id="rejection_note" rows="3" class="sov-form-control" required placeholder="Jelaskan alasan penolakan..."></textarea>
-        </div>
+    {{-- MODAL REJECT: textarea berada di dalam form agar alasan ikut terkirim. --}}
+    <x-modal id="modal-reject" title="Tolak Pengajuan Ini?" type="form" variant="danger">
+        <form method="POST" action="{{ route('supervisor.overtime-requests.reject', $overtimeRequest->id) }}">
+            @csrf
+            <p class="sov-modal-message">Yakin menolak pengajuan lembur <strong>{{ $overtimeRequest->user->name }}</strong>?</p>
+            <label class="sov-modal-label" for="rejection_note">Alasan Penolakan <span class="sov-required">*</span></label>
+            <textarea name="rejection_note" id="rejection_note" rows="3" class="sov-form-control" maxlength="255" required placeholder="Jelaskan alasan penolakan...">{{ old('rejection_note') }}</textarea>
+            <div class="sov-modal-actions">
+                <button type="button" class="modal-btn modal-btn-secondary" data-modal-close="true">Batal</button>
+                <button type="submit" class="modal-btn modal-btn-primary">Ya, Tolak</button>
+            </div>
+        </form>
     </x-modal>
 
     <style>
@@ -658,6 +652,10 @@
         /* ========================================== */
         /* FORM CONTROL (modal textarea)              */
         /* ========================================== */
+        .sov-modal-message { margin: 0 0 14px; color: var(--text-primary, #374151); font-size: 14px; }
+        .sov-modal-label { display: block; font-size: 13px; font-weight: 600; color: var(--text-primary, #374151); margin-bottom: 6px; }
+        .sov-required { color: var(--error, #EF4444); }
+        .sov-modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
         .sov-form-control {
             width: 100%;
             padding: 10px 14px;

@@ -16,7 +16,6 @@ function setup() {
     elements['#filterForm'].dataset = { hasFilters: '0' };
     elements['#filterPanel'].props.hidden = true;
     const fragments = {
-        '[data-supervisor-leave-stats]': { innerHTML: 'statistik lama' },
         '[data-supervisor-leave-results]': { innerHTML: 'hasil lama' },
     };
     const pending = [];
@@ -73,7 +72,6 @@ test('pencarian memakai filter dan memperbarui hasil serta paginasi', () => {
     assert.match(ui.pending[0].url, /status=APPROVED/);
     ui.pending[0].resolve('hasil baru');
     assert.match(ui.fragments['[data-supervisor-leave-results]'].innerHTML, /hasil baru/);
-    assert.match(ui.fragments['[data-supervisor-leave-stats]'].innerHTML, /hasil baru/);
     assert.match(ui.lastUrl(), /q=andi/);
 });
 

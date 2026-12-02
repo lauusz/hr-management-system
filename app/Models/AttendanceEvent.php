@@ -30,6 +30,8 @@ class AttendanceEvent extends Model
         'shift_end_time',
         'is_overnight',
         'attendance_location_scope',
+        'work_location_id',
+        'work_location_name_snapshot',
         'location_id',
         'photo',
         'photo_deleted_at',

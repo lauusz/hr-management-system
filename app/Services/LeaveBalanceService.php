@@ -3,10 +3,13 @@
 namespace App\Services;
 
 use App\Enums\LeaveType;
+use App\Models\EmployeeShift;
 use App\Models\LeaveBalanceTransaction;
 use App\Models\LeaveRequest;
 use App\Models\OfficeHoliday;
+use App\Models\ShiftDay;
 use App\Models\User;
+use App\Models\WorkSchedule;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Support\Facades\DB;
@@ -87,20 +90,21 @@ class LeaveBalanceService
         $holidayDays = 0.0;
         $holidays = [];
 
+        $scheduledSaturdays = $this->scheduledSaturdayWeights($user, $period);
+
         foreach ($period as $date) {
             $dayWeight = 1.0;
 
-            if ($isFiveDayWorkWeek) {
-                if ($date->isSaturday() || $date->isSunday()) {
-                    continue;
-                }
-            } else {
-                if ($date->isSunday()) {
-                    continue;
-                }
+            if ($date->isSunday()) {
+                continue;
+            }
 
-                if ($date->isSaturday()) {
-                    $dayWeight = 0.5;
+            if ($date->isSaturday()) {
+                // Jadwal aktif/shift reguler diutamakan; role hanya cadangan saat data jadwal tidak ada.
+                $dayWeight = $scheduledSaturdays[$date->toDateString()] ?? ($isFiveDayWorkWeek ? 0.0 : 0.5);
+
+                if ($dayWeight <= 0) {
+                    continue;
                 }
             }
 
@@ -132,6 +136,59 @@ class LeaveBalanceService
             'holiday_days' => $holidayDays,
             'holidays' => $holidays,
         ];
+    }
+
+    /**
+     * Bobot Sabtu per tanggal dari jadwal aktif, lalu hari Sabtu shift reguler: kerja 0,5, libur 0.
+     * Tanggal tanpa data jadwal tidak dimasukkan (pemanggil memakai cadangan role).
+     *
+     * @return array<string, float>
+     */
+    private function scheduledSaturdayWeights(User $user, CarbonPeriod $period): array
+    {
+        $saturdays = [];
+        foreach ($period as $date) {
+            if ($date->isSaturday()) {
+                $saturdays[] = $date->toDateString();
+            }
+        }
+
+        if ($saturdays === [] || ! $user->exists) {
+            return [];
+        }
+
+        $weights = [];
+
+        if (WorkSchedule::scheduleReadable()) {
+            WorkSchedule::active()
+                ->where('user_id', $user->id)
+                ->whereDate('work_date', '>=', $saturdays[0])
+                ->whereDate('work_date', '<=', end($saturdays))
+                ->orderBy('id')
+                ->get()
+                ->each(function (WorkSchedule $schedule) use (&$weights, $saturdays): void {
+                    $date = $schedule->work_date->toDateString();
+                    if (in_array($date, $saturdays, true)) {
+                        $weights[$date] = $schedule->is_holiday ? 0.0 : 0.5;
+                    }
+                });
+        }
+
+        $missing = array_diff($saturdays, array_keys($weights));
+        if ($missing !== [] && Schema::hasTable('employee_shifts') && Schema::hasTable('shift_days')) {
+            $shiftId = EmployeeShift::query()->where('user_id', $user->id)->value('shift_id');
+            $regular = $shiftId
+                ? ShiftDay::query()->where('shift_id', $shiftId)->where('day_of_week', 6)->first()
+                : null;
+
+            if ($regular) {
+                foreach ($missing as $date) {
+                    $weights[$date] = $regular->is_holiday ? 0.0 : 0.5;
+                }
+            }
+        }
+
+        return $weights;
     }
 
     public function calculateEffectiveDaysForLeave(LeaveRequest $leave): float

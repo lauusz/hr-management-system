@@ -381,7 +381,7 @@ describe('HrLeaveController', function () {
             expect($row)->not->toBeNull()
                 ->and($deductionNote)->not->toBeNull()
                 ->and($deductionNote->getAttribute('class'))->toContain('lm-deduction-note--leave')
-                ->and(trim($xpath->evaluate('string(.//*[@data-leave-deduction="leave"])', $row)))->toBe('*potong cuti');
+                ->and(trim($xpath->evaluate('string(.//*[@data-leave-deduction="leave"])', $row)))->toBe('Potong cuti 1 hari');
         });
 
         it('master shows potong um below the type when meal allowance deduction is recorded', function () {
@@ -409,10 +409,10 @@ describe('HrLeaveController', function () {
             expect($row)->not->toBeNull()
                 ->and($deductionNote)->not->toBeNull()
                 ->and($deductionNote->getAttribute('class'))->toContain('lm-deduction-note--meal-allowance')
-                ->and(trim($xpath->evaluate('string(.//*[@data-leave-deduction="meal-allowance"])', $row)))->toBe('*potong um');
+                ->and(trim($xpath->evaluate('string(.//*[@data-leave-deduction="meal-allowance"])', $row)))->toBe('Potong UM');
         });
 
-        it('master removes deducted dates from the normal range and lists cuti and UM dates with commas', function () {
+        it('master shows the full request period and lists cuti and UM dates with commas', function () {
             $hrd = User::factory()->create(['role' => UserRole::HRD]);
             $employee = User::factory()->create(['name' => 'Karyawan Potongan Campuran']);
             $leave = LeaveRequest::factory()->forUser($employee)->approved()->izin()->create([
@@ -431,6 +431,12 @@ describe('HrLeaveController', function () {
                 '2026-09-07' => 'MEAL_ALLOWANCE',
                 '2026-09-08' => 'MEAL_ALLOWANCE',
             ], $hrd->id);
+            \App\Models\LeaveBalanceTransaction::create([
+                'user_id' => $employee->id, 'leave_request_id' => $leave->id,
+                'transaction_type' => \App\Models\LeaveBalanceTransaction::DEDUCT, 'amount' => 1.5,
+                'balance_before' => 12, 'balance_after' => 10.5, 'description' => 'Potong',
+                'idempotency_key' => "TEST:MASTER:MIXED:{$leave->id}", 'created_by' => $hrd->id,
+            ]);
 
             actingAs($hrd, 'web');
 
@@ -444,15 +450,17 @@ describe('HrLeaveController', function () {
             libxml_use_internal_errors($previousState);
             $xpath = new DOMXPath($dom);
             $row = $xpath->query('//tr[.//*[normalize-space()="Karyawan Potongan Campuran"]]')->item(0);
-            $normalPeriod = trim($xpath->evaluate('string(.//*[contains(concat(" ", normalize-space(@class), " "), " lm-date-cell ")])', $row));
+            $periodStart = trim($xpath->evaluate('string(.//*[contains(concat(" ", normalize-space(@class), " "), " lm-date-main ")])', $row));
+            $periodEnd = trim($xpath->evaluate('string(.//*[contains(concat(" ", normalize-space(@class), " "), " lm-date-range ")])', $row));
             $leaveDeduction = trim($xpath->evaluate('string(.//*[@data-leave-deduction="leave"])', $row));
             $mealAllowanceDeduction = trim($xpath->evaluate('string(.//*[@data-leave-deduction="meal-allowance"])', $row));
 
             expect($row)->not->toBeNull()
-                ->and($normalPeriod)->toBe('01/09/26 s/d 02/09/26, 05/09/26 s/d 06/09/26')
-                ->and($leaveDeduction)->toBe('*potong cuti: 03/09/26, 04/09/26')
+                ->and($periodStart)->toBe('Sel, 01/09/2026')
+                ->and($periodEnd)->toBe('s/d Sel, 08/09/2026')
+                ->and($leaveDeduction)->toBe('Potong cuti 1,5 hari · 03/09/26, 04/09/26')
                 ->and($leaveDeduction)->not->toContain('s/d')
-                ->and($mealAllowanceDeduction)->toBe('*potong um: 07/09/26, 08/09/26')
+                ->and($mealAllowanceDeduction)->toBe('Potong UM · 07/09/26, 08/09/26')
                 ->and($mealAllowanceDeduction)->not->toContain('s/d');
         });
 
@@ -469,6 +477,12 @@ describe('HrLeaveController', function () {
                 '2026-10-01' => 'LEAVE_BALANCE_1',
                 '2026-10-02' => 'MEAL_ALLOWANCE',
             ], $hrd->id);
+            \App\Models\LeaveBalanceTransaction::create([
+                'user_id' => $employee->id, 'leave_request_id' => $leave->id,
+                'transaction_type' => \App\Models\LeaveBalanceTransaction::DEDUCT, 'amount' => 2,
+                'balance_before' => 12, 'balance_after' => 10, 'description' => 'Potong',
+                'idempotency_key' => "TEST:MASTER:MIXED:{$leave->id}", 'created_by' => $hrd->id,
+            ]);
 
             actingAs($hrd, 'web');
 
@@ -484,7 +498,7 @@ describe('HrLeaveController', function () {
             $row = $xpath->query('//tr[.//*[normalize-space()="Karyawan Potongan Lintas Bulan"]]')->item(0);
 
             expect(trim($xpath->evaluate('string(.//*[@data-leave-deduction="leave"])', $row)))
-                ->toBe('*potong cuti: 30/09/26, 01/10/26');
+                ->toBe('Potong cuti 2 hari · 30/09/26, 01/10/26');
         });
 
         it('master does not show a deduction note when no deduction is recorded', function () {
@@ -1988,6 +2002,7 @@ describe('HrLeaveController', function () {
             actingAs($hrd, 'web');
 
             $this->put(route('hr.leave.update', $leave), [
+                'edit_reason' => 'Koreksi data uji',
                 'type' => LeaveType::CUTI->value,
                 'start_date' => '2026-08-03',
                 'end_date' => '2026-08-03',
@@ -2015,6 +2030,7 @@ describe('HrLeaveController', function () {
             actingAs($hrd, 'web');
 
             $this->put(route('hr.leave.update', $leave), [
+                'edit_reason' => 'Koreksi data uji',
                 'type' => LeaveType::IZIN->value,
                 'start_date' => '2026-08-03',
                 'end_date' => '2026-08-03',
@@ -2043,6 +2059,7 @@ describe('HrLeaveController', function () {
             actingAs($hrd, 'web');
 
             $this->put(route('hr.leave.update', $leave), [
+                'edit_reason' => 'Koreksi data uji',
                 'type' => LeaveType::IZIN->value,
                 'start_date' => '2026-09-01',
                 'end_date' => '2026-09-02',
@@ -2084,6 +2101,7 @@ describe('HrLeaveController', function () {
                 'start_date' => '2026-08-03',
                 'end_date' => '2026-08-03',
                 'deduction_mode_edit' => 'LEAVE_BALANCE_HALF_DAY',
+                'edit_reason' => 'Koreksi data uji',
             ];
 
             $this->put(route('hr.leave.update', $leave), $payload)
@@ -2115,6 +2133,7 @@ describe('HrLeaveController', function () {
             actingAs($hrd, 'web');
 
             $this->put(route('hr.leave.update', $leave), [
+                'edit_reason' => 'Koreksi data uji',
                 'type' => LeaveType::CUTI->value,
                 'start_date' => '2026-08-03',
                 'end_date' => '2026-08-03',
@@ -2143,6 +2162,7 @@ describe('HrLeaveController', function () {
             actingAs($hrd, 'web');
 
             $response = $this->put(route('hr.leave.update', $leave->id), [
+                'edit_reason' => 'Koreksi data uji',
                 'type' => LeaveType::IZIN->value,
                 'start_date' => '2026-09-04',
                 'end_date' => '2026-09-05',
@@ -2190,6 +2210,7 @@ describe('HrLeaveController', function () {
             actingAs($hrd, 'web');
 
             $this->put(route('hr.leave.update', $leave), [
+                'edit_reason' => 'Koreksi data uji',
                 'type' => LeaveType::IZIN->value,
                 'start_date' => '2026-09-04',
                 'end_date' => '2026-09-05',
@@ -2219,6 +2240,7 @@ describe('HrLeaveController', function () {
             actingAs($hrStaff, 'web');
 
             $response = $this->put(route('hr.leave.update', $leave->id), [
+                'edit_reason' => 'Koreksi data uji',
                 'type' => LeaveType::IZIN->value,
                 'start_date' => now()->addDays(2)->toDateString(),
                 'end_date' => now()->addDays(2)->toDateString(),
@@ -2245,6 +2267,7 @@ describe('HrLeaveController', function () {
             actingAs($hrd, 'web');
 
             $this->put(route('hr.leave.update', $leave->id), [
+                'edit_reason' => 'Koreksi data uji',
                 'type' => LeaveType::IZIN->value,
                 'start_date' => now()->addDays(2)->toDateString(),
                 'end_date' => now()->addDays(2)->toDateString(),
@@ -2276,6 +2299,7 @@ describe('HrLeaveController', function () {
             actingAs($hrd, 'web');
 
             $this->put(route('hr.leave.update', $leave->id), [
+                'edit_reason' => 'Koreksi data uji',
                 'type' => LeaveType::CUTI->value,
                 'start_date' => now()->addDays(5)->toDateString(),
                 'end_date' => now()->addDays(6)->toDateString(),
@@ -2303,6 +2327,7 @@ describe('HrLeaveController', function () {
             actingAs($hrd, 'web');
 
             $response = $this->put(route('hr.leave.update', $leave->id), [
+                'edit_reason' => 'Koreksi data uji',
                 'type' => LeaveType::IZIN->value,
                 'start_date' => now()->addDays(2)->toDateString(),
                 'end_date' => now()->addDays(2)->toDateString(),
@@ -2332,6 +2357,7 @@ describe('HrLeaveController', function () {
             actingAs($hrd, 'web');
 
             $this->put(route('hr.leave.update', $leave->id), [
+                'edit_reason' => 'Koreksi data uji',
                 'type' => LeaveType::IZIN->value,
                 'start_date' => '2026-08-03',
                 'end_date' => '2026-08-03',
@@ -2361,6 +2387,7 @@ describe('HrLeaveController', function () {
             actingAs($hrd, 'web');
 
             $this->put(route('hr.leave.update', $leave), [
+                'edit_reason' => 'Koreksi data uji',
                 'type' => $type->value,
                 'start_date' => $date,
                 'end_date' => $date,
@@ -2388,6 +2415,7 @@ describe('HrLeaveController', function () {
                 actingAs($hrd, 'web');
 
                 $this->put(route('hr.leave.update', $leave->id), [
+                'edit_reason' => 'Koreksi data uji',
                     'type' => LeaveType::CUTI->value,
                     'start_date' => '2026-08-08',
                     'end_date' => '2026-08-08',
@@ -2418,6 +2446,7 @@ describe('HrLeaveController', function () {
             actingAs($hrd, 'web');
 
             $response = $this->put(route('hr.leave.update', $leave->id), [
+                'edit_reason' => 'Koreksi data uji',
                 'type' => LeaveType::CUTI->value,
                 'start_date' => now()->addDays(5)->toDateString(),
                 'end_date' => now()->addDays(10)->toDateString(),
@@ -2451,6 +2480,7 @@ describe('HrLeaveController', function () {
             actingAs($hrd, 'web');
 
             $response = $this->put(route('hr.leave.update', $leave->id), [
+                'edit_reason' => 'Koreksi data uji',
                 'type' => LeaveType::CUTI->value,
                 'start_date' => now()->addDays(5)->toDateString(),
                 'end_date' => now()->addDays(6)->toDateString(),

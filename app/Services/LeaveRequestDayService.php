@@ -47,18 +47,21 @@ class LeaveRequestDayService
             $dateString = $date->toDateString();
             [$treatment, $amount] = $this->defaultDecision($leave, $dateString);
 
-            $exists = LeaveRequestDay::query()
+            $existing = LeaveRequestDay::query()
                 ->where('leave_request_id', $leave->id)
                 ->whereDate('leave_date', $dateString)
-                ->exists();
+                ->first();
 
-            if (! $exists) {
+            if (! $existing) {
                 LeaveRequestDay::create([
                     'leave_request_id' => $leave->id,
                     'leave_date' => $dateString,
                     'treatment' => $treatment,
                     'deduction_amount' => $amount,
                 ]);
+            } elseif ($this->isUndecidedDefault($leave, $existing)
+                && ($existing->treatment !== $treatment || abs($existing->deduction_amount - $amount) > 0.0001)) {
+                $existing->update(['treatment' => $treatment, 'deduction_amount' => $amount]);
             }
         }
 
@@ -70,6 +73,75 @@ class LeaveRequestDayService
         }
 
         return $days;
+    }
+
+    /**
+     * Detail harian untuk tampilan tanpa menulis ke database.
+     * Pengajuan pending memakai default terbaru untuk hari yang belum diputuskan;
+     * status lain memakai perilaku sync yang sudah ada.
+     *
+     * @return Collection<int, LeaveRequestDay>
+     */
+    public function previewDateRange(LeaveRequest $leave): Collection
+    {
+        if (! Schema::hasTable('leave_request_days')) {
+            return collect();
+        }
+
+        if (! in_array($leave->status, [LeaveRequest::PENDING_SUPERVISOR, LeaveRequest::PENDING_HR], true)) {
+            return $this->syncDateRange($leave);
+        }
+
+        $leave->loadMissing('user');
+        $existing = $leave->days()->get()->keyBy(fn (LeaveRequestDay $day): string => $day->leave_date->toDateString());
+        $days = collect();
+
+        foreach (CarbonPeriod::create($leave->start_date->toDateString(), $leave->end_date->toDateString()) as $date) {
+            $dateString = $date->toDateString();
+            $day = $existing->get($dateString)
+                ?? new LeaveRequestDay(['leave_request_id' => $leave->id, 'leave_date' => $dateString]);
+
+            if (! $day->exists || $this->isUndecidedDefault($leave, $day)) {
+                [$treatment, $amount] = $this->defaultDecision($leave, $dateString);
+                $day->treatment = $treatment;
+                $day->deduction_amount = $amount;
+            }
+
+            $days->push($day);
+        }
+
+        return $days;
+    }
+
+    /**
+     * Sinkronkan detail lalu potong saldo dari detail yang sama dalam satu transaksi.
+     * Dipakai persetujuan otomatis (mis. final oleh atasan untuk pemohon HRD).
+     */
+    public function syncAndDeductAnnualLeave(LeaveRequest $leave): float
+    {
+        if (! Schema::hasTable('leave_request_days')) {
+            return $this->leaveBalanceService->deductLeaveBalanceForLeave($leave);
+        }
+
+        return DB::transaction(function () use ($leave) {
+            $days = $this->syncDateRange($leave);
+
+            if (! $this->leaveBalanceService->isAnnualLeave($leave)) {
+                return 0.0;
+            }
+
+            $total = round((float) $days->where('treatment', LeaveRequestDay::LEAVE_BALANCE)->sum('deduction_amount'), 2);
+
+            return $this->leaveBalanceService->deductLeaveBalanceForLeave($leave, $total);
+        });
+    }
+
+    /** Default sistem yang belum pernah diputuskan HR pada pengajuan yang masih pending. */
+    private function isUndecidedDefault(LeaveRequest $leave, LeaveRequestDay $day): bool
+    {
+        return in_array($leave->status, [LeaveRequest::PENDING_SUPERVISOR, LeaveRequest::PENDING_HR], true)
+            && $day->decided_at === null
+            && in_array($day->treatment, [LeaveRequestDay::NONE, LeaveRequestDay::LEAVE_BALANCE], true);
     }
 
     /**

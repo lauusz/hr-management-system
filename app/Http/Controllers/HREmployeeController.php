@@ -178,6 +178,7 @@ class HREmployeeController extends Controller
                 $balanceBefore = (float) $transaction->balance_before;
                 $balanceAfter = (float) $transaction->balance_after;
                 $balanceChange = round($balanceAfter - $balanceBefore, 2);
+
                 return [
                     'occurred_at' => $transaction->created_at?->translatedFormat('d M Y, H:i'),
                     'label' => match ($transaction->transaction_type) {
@@ -192,6 +193,7 @@ class HREmployeeController extends Controller
                     'balance_before' => $balanceBefore,
                     'balance_after' => $balanceAfter,
                     'leave_request' => $transaction->leaveRequest ? [
+                        'url' => route('hr.leave.show', $transaction->leaveRequest->id),
                         'label' => $transaction->leaveRequest->type_label,
                         'period' => $transaction->leaveRequest->start_date->translatedFormat('d M Y')
                             .' – '.$transaction->leaveRequest->end_date->translatedFormat('d M Y'),

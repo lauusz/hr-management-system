@@ -157,6 +157,15 @@ class ApprovalController extends Controller
             return redirect()->back()->with('error', 'Anda tidak memiliki akses melihat data ini.');
         }
 
+        // HRD memproses PENDING_HR di detail HR, bukan detail tahap atasan.
+        if ($me->isHrManager() && $leave->status === LeaveRequest::PENDING_HR) {
+            return redirect()->route('hr.leave.show', $leave);
+        }
+
+        if ($redirect = $this->redirectToSingleStageFinal($me, $leave)) {
+            return $redirect;
+        }
+
         $canProcessInitial = $this->approvalAssignmentService->canProcessInitialStage($me, $leave);
         $canRevise = $this->canReviseApprovalRequest($me, $leave);
         $canCancel = $canProcessInitial;
@@ -196,6 +205,10 @@ class ApprovalController extends Controller
             abort(403);
         }
 
+        if ($redirect = $this->redirectToSingleStageFinal($me, $leave)) {
+            return $redirect;
+        }
+
         if ($leave->status !== LeaveRequest::PENDING_SUPERVISOR) {
             return redirect()->route('approval.index')->with('error', 'Status pengajuan tidak valid atau sudah berubah.');
         }
@@ -212,7 +225,7 @@ class ApprovalController extends Controller
                 function (LeaveRequest $lockedLeave) use ($me, $request, $capacity) {
                     $fromStatus = $lockedLeave->status;
                     $toStatus = $this->stateMachine->getTargetStatus($fromStatus, LeaveRequestStateMachine::APPROVE);
-                    $this->leaveBalanceService->deductLeaveBalanceForLeave($lockedLeave);
+                    $this->leaveRequestDayService->syncAndDeductAnnualLeave($lockedLeave);
                     $this->approvalAssignmentService->recordAction($lockedLeave, $me, $capacity, 'ACK', $fromStatus, $toStatus);
 
                     $systemNote = '[System] Disetujui oleh Atasan ('.$me->name.') pada '.now()->format('d M Y H:i');
@@ -262,7 +275,7 @@ class ApprovalController extends Controller
             return redirect()->route('approval.index')->with('error', 'Status pengajuan sudah berubah.');
         }
 
-        return redirect()->route('approval.index')->with('success', 'Pengajuan telah diketahui dan diteruskan ke HR.');
+        return $this->redirectAfterForwardToHr($me, $leave, 'Pengajuan telah diketahui dan diteruskan ke HR.');
     }
 
     // =====================================================================
@@ -331,6 +344,10 @@ class ApprovalController extends Controller
             abort(403);
         }
 
+        if ($redirect = $this->redirectToSingleStageFinal($me, $leave)) {
+            return $redirect;
+        }
+
         if ($leave->status !== LeaveRequest::PENDING_SUPERVISOR) {
             return redirect()->route('approval.index')->with('error', 'Status pengajuan sudah berubah.');
         }
@@ -346,7 +363,7 @@ class ApprovalController extends Controller
                 function (LeaveRequest $lockedLeave) use ($me, $request, $capacity) {
                     $fromStatus = $lockedLeave->status;
                     $toStatus = $this->stateMachine->getTargetStatus($fromStatus, LeaveRequestStateMachine::APPROVE);
-                    $this->leaveBalanceService->deductLeaveBalanceForLeave($lockedLeave);
+                    $this->leaveRequestDayService->syncAndDeductAnnualLeave($lockedLeave);
                     $this->approvalAssignmentService->recordAction($lockedLeave, $me, $capacity, 'APPROVE', $fromStatus, $toStatus);
 
                     return [
@@ -393,7 +410,19 @@ class ApprovalController extends Controller
             return redirect()->route('approval.index')->with('error', 'Status pengajuan sudah berubah.');
         }
 
-        return redirect()->route('approval.index')->with('success', 'Pengajuan disetujui. Menunggu verifikasi HRD.');
+        return $this->redirectAfterForwardToHr($me, $leave, 'Pengajuan disetujui. Menunggu verifikasi HRD.');
+    }
+
+    /**
+     * HRD yang menyelesaikan tahap atasan langsung dibawa ke detail HR untuk aksi final.
+     */
+    private function redirectAfterForwardToHr(User $actor, LeaveRequest $leave, string $message)
+    {
+        $route = $actor->isHrManager()
+            ? redirect()->route('hr.leave.show', $leave)
+            : redirect()->route('approval.index');
+
+        return $route->with('success', $message);
     }
 
     // =====================================================================
@@ -585,6 +614,20 @@ class ApprovalController extends Controller
         }
 
         return $this->isCurrentInitialApprover($actor, $leave);
+    }
+
+    /**
+     * Approval final satu tahap: ACK/Approve tahap atasan tidak meneruskan ke HR, melainkan diarahkan ke
+     * persetujuan final di detail HR (perlakuan harian, saldo, UM, catatan, riwayat approval dalam satu transaksi).
+     */
+    private function redirectToSingleStageFinal(User $actor, LeaveRequest $leave)
+    {
+        if (! $actor->isHR() || ! $this->approvalAssignmentService->canFinalizeSingleStage($actor, $leave)) {
+            return null;
+        }
+
+        return redirect()->route('hr.leave.show', $leave)
+            ->with('warning', 'Pengajuan ini diputuskan final dalam satu tahap. Gunakan tombol Terima/Tolak di detail ini.');
     }
 
     private function isCurrentInitialApprover(User $actor, LeaveRequest $leave): bool

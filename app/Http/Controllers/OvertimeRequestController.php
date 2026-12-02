@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\BuildsOvertimeMasterRecap;
 use App\Models\OvertimeRequest;
 use App\Models\OvertimeRequestAttachment;
 use App\Services\OvertimeEvidenceStorage;
@@ -17,18 +18,56 @@ use Symfony\Component\HttpFoundation\HeaderUtils;
 
 class OvertimeRequestController extends Controller
 {
+    use BuildsOvertimeMasterRecap;
+
     /**
      * Menampilkan daftar pengajuan lembur saya.
      */
-    public function index()
+    public function index(Request $request)
     {
         $userId = Auth::id();
-        
-        $overtimes = OvertimeRequest::with(['attachments', 'approvalActions', 'user.overtimeApproverAssignment.supervisor', 'user.overtimeApproverAssignment.manager'])->where('user_id', $userId)
-            ->orderByDesc('created_at')
-            ->paginate(20);
 
-        return view('overtime_requests.index', compact('overtimes'));
+        // Filter tanggal: input halaman ini (period=YYYY-MM, start_date/end_date) dipetakan ke resolveDateFilter() Master Lembur.
+        $default = $this->resolveDateFilter(new Request);
+        $text = fn (string $key) => is_string($v = $request->input($key)) ? trim($v) : '';
+        $startDate = $text('start_date');
+        $endDate = $text('end_date');
+        if ($request->input('date_mode') === 'manual') {
+            $filter = $startDate === '' || $endDate === ''
+                ? ['mode' => 'manual', 'start' => null, 'end' => null, 'error' => 'Lengkapi tanggal awal dan tanggal akhir.'] + $default
+                : $this->resolveDateFilter(new Request(['date_mode' => 'manual', 'overtime_date_range' => $startDate.' sampai '.$endDate]));
+        } else {
+            $params = ['date_mode' => $request->input('date_mode', 'period')];
+            if ($request->has('period_month') || $request->has('period_year')) {
+                $params += ['period_month' => $text('period_month'), 'period_year' => $text('period_year')];
+            } elseif (($period = $text('period')) !== '') { // URL lama period=YYYY-MM
+                [$params['period_year'], $params['period_month']] = array_pad(explode('-', $period, 2), 2, '');
+            }
+            $filter = $this->resolveDateFilter(new Request($params));
+        }
+
+        $query = OvertimeRequest::with(['attachments', 'approvalActions', 'user.overtimeApproverAssignment.supervisor', 'user.overtimeApproverAssignment.manager'])
+            ->where('user_id', $userId);
+        if ($filter['error'] !== null) {
+            $query->whereRaw('1 = 0'); // input tidak valid: jangan melebarkan rentang
+        } else {
+            $query->whereDate('overtime_date', '>=', $filter['start']->toDateString())
+                ->whereDate('overtime_date', '<=', $filter['end']->toDateString());
+        }
+        $overtimes = $query->orderByDesc('created_at')->paginate(20)->withQueryString();
+
+        // Ringkasan Lembur Disetujui seluruh rentang (sebelum pagination), aturan sama dengan Master Lembur.
+        $approvedSummary = $filter['error'] === null
+            ? ($this->approvedRecap(null, $filter['start'], $filter['end'], $userId)->first() ?? ['weekdays' => 0, 'sunday' => 0, 'total' => 0])
+            : null;
+
+        // Pilihan tahun: tahun dari 24 periode terakhir s/d 1 periode ke depan dari periode berjalan, ditambah tahun terpilih.
+        $current = Carbon::create($default['year'], $default['month'], 1);
+        $yearOptions = collect([$current->copy()->subMonths(24)->year, $current->copy()->addMonth()->year, $filter['year']]);
+        $yearOptions = range($yearOptions->max(), $yearOptions->min());
+        $monthOptions = collect(range(1, 12))->mapWithKeys(fn ($m) => [$m => Carbon::create(2000, $m, 1)->translatedFormat('F')])->all();
+
+        return view('overtime_requests.index', compact('overtimes', 'filter', 'approvedSummary', 'monthOptions', 'yearOptions', 'startDate', 'endDate'));
     }
 
     /**
@@ -338,13 +377,16 @@ class OvertimeRequestController extends Controller
             }
         }
         
+        // Gagal validasi: JSON 422 untuk modal HR (AJAX), redirect dengan error untuk form biasa.
+        $reason = $request->validate(...OvertimeApprovalService::noteRules('cancel_reason', 'Alasan pembatalan'))['cancel_reason'];
+
         // Update status to CANCELLED instead of deleting
         try {
-            $approvalService->locked($overtimeRequest, function ($locked) use ($isOwner, $approvalService, $user) {
+            $approvalService->locked($overtimeRequest, function ($locked) use ($isOwner, $approvalService, $user, $reason) {
                 if ($isOwner && $locked->status !== OvertimeRequest::STATUS_PENDING_SUPERVISOR) {
                     throw new \DomainException('Hanya pengajuan yang masih menunggu yang dapat dibatalkan.');
                 }
-                $approvalService->cancelLocked($locked, $user);
+                $approvalService->cancelLocked($locked, $user, $reason);
             });
         } catch (\DomainException $exception) {
             if ($request->expectsJson()) {

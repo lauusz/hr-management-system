@@ -8,5 +8,5 @@ class WorkScheduleGroup extends Model
 {
     protected $table = 'employee_work_schedule_groups';
 
-    protected $fillable = ['name', 'created_by', 'updated_by'];
+    protected $fillable = ['name', 'work_location_id', 'created_by', 'updated_by'];
 }

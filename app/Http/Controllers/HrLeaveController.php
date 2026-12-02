@@ -9,7 +9,9 @@ use App\Models\LeaveRequest;
 use App\Models\Pt;
 use App\Models\User;
 use App\Services\Image\ImageCompressor;
+use App\Services\LeaveApprovalAssignmentService;
 use App\Services\LeaveBalanceService;
+use App\Services\LeaveMasterPresenter;
 use App\Services\LeaveRequestDayService;
 use App\Services\LeaveRequestDuplicateCleanupService;
 use App\Services\LeaveRequestStateMachine;
@@ -34,6 +36,7 @@ class HrLeaveController extends Controller
         protected LeaveRequestStateMachine $stateMachine,
         protected LeaveRequestDuplicateCleanupService $duplicateCleanupService,
         protected OffSpvQuotaService $offSpvQuotaService,
+        protected LeaveApprovalAssignmentService $approvalAssignmentService,
     ) {}
 
     /**
@@ -144,7 +147,11 @@ class HrLeaveController extends Controller
                 'user.division',
                 'user.position',
                 'user.profile.pt',
+                'user.directSupervisor',
+                'user.manager',
+                'user.assignedApprover',
                 'approver',
+                'attachments',
                 'leaveBalanceTransactions',
                 'days',
             ])
@@ -268,6 +275,7 @@ class HrLeaveController extends Controller
 
         return view('hr.leave_requests.master', [
             'items' => $items,
+            'summaries' => app(LeaveMasterPresenter::class)->present($items->getCollection()),
             'status' => $status,
             'statusOptions' => $statusOptions,
             'typeFilter' => $typeFilter,
@@ -537,12 +545,17 @@ class HrLeaveController extends Controller
         }
 
         // Load relasi yang diperlukan
-        $leave->load(['user.profile.pt', 'user.division', 'user.position', 'approver']);
+        $leave->load(['user.profile.pt', 'user.division', 'user.position', 'approver', 'approvalActions']);
 
         $me = auth()->user();
 
+        // Approval final satu tahap: hanya approver tahap awal terkonfigurasi yang memutuskan final (PENDING_SUPERVISOR/PENDING_HR).
+        $singleStageFinal = $this->approvalAssignmentService->isSingleStageFinal($leave);
+
         // [LOGIC TOMBOL APPROVE] Gunakan rule yang sama dengan endpoint approve/reject
-        $canApprove = $this->canHrActOnLeave($me, $leave);
+        $canApprove = $singleStageFinal
+            ? $this->approvalAssignmentService->canFinalizeSingleStage($me, $leave)
+            : $this->canHrActOnLeave($me, $leave);
 
         // Check if current user is HR staff (for edit permissions)
         $isHrStaff = $me->isHR();
@@ -550,7 +563,8 @@ class HrLeaveController extends Controller
         // [DINAMIS] Cek apakah user ini adalah atasan langsung (supervisor/manager) dari pemohon
         $isDirectApprover = ((int) $leave->user->direct_supervisor_id === (int) $me->id)
             || ((int) $leave->user->manager_id === (int) $me->id);
-        $canApproveAsSupervisor = $isDirectApprover && ($leave->status === LeaveRequest::PENDING_SUPERVISOR);
+        // Tombol tahap atasan memakai rule yang sama dengan endpoint approval.approve/reject.
+        $canApproveAsSupervisor = ! $singleStageFinal && $this->approvalAssignmentService->canProcessInitialStage($me, $leave);
 
         $leaveBalance = (float) ($leave->user->leave_balance ?? 0);
         $hasApprovedAnnualLeave = $leaveBalance <= 0 && LeaveRequest::query()
@@ -561,7 +575,7 @@ class HrLeaveController extends Controller
         $leaveBalanceLabel = $leaveBalance <= 0 && ! $hasApprovedAnnualLeave
             ? 'Belum dapat cuti'
             : rtrim(rtrim(number_format($leaveBalance, 1, ',', '.'), '0'), ',').' hari';
-        $dailyTreatmentDays = $this->leaveRequestDayService->syncDateRange($leave);
+        $dailyTreatmentDays = $this->leaveRequestDayService->previewDateRange($leave);
         $automaticLeavePlan = $this->leaveRequestDayService->automaticLeavePlan($leave, $leave->user);
 
         return view('hr.leave_requests.show', [
@@ -570,6 +584,7 @@ class HrLeaveController extends Controller
             'isHrStaff' => $isHrStaff,
             'isDirectApprover' => $isDirectApprover,
             'canApproveAsSupervisor' => $canApproveAsSupervisor,
+            'singleStageFinal' => $singleStageFinal,
             'leaveBalanceLabel' => $leaveBalanceLabel,
             'dailyTreatmentDays' => $dailyTreatmentDays,
             'automaticLeavePlan' => $automaticLeavePlan,
@@ -599,6 +614,7 @@ class HrLeaveController extends Controller
             'end_time' => ['nullable', 'date_format:H:i'],
             'reason' => ['nullable', 'string', 'max:5000'],
             'notes_hrd' => ['nullable', 'string', 'max:1000'],
+            'edit_reason' => ['nullable', 'string', 'max:1000'],
             'substitute_pic' => ['nullable', 'string', 'max:255'],
             'substitute_phone' => ['nullable', 'string', 'max:50'],
             'special_leave_detail' => ['nullable', 'string'],
@@ -670,6 +686,24 @@ class HrLeaveController extends Controller
                 ->with('error', $this->formatOverlapMessage($duplicates));
         }
 
+        $deductionMode = $validated['deduction_mode_edit'] ?? null;
+        $legacyDeductUm = $request->filled('deduct_um_edit');
+        $dailyTreatments = $validated['daily_treatments'] ?? null;
+
+        // Perubahan tanggal/perlakuan potongan wajib beralasan; edit keterangan saja tidak menyentuh saldo.
+        $oldType = $leave->type instanceof LeaveType ? $leave->type->value : (string) $leave->type;
+        $datesChanged = Carbon::parse($validated['start_date'])->toDateString() !== $leave->start_date->toDateString()
+            || Carbon::parse($validated['end_date'])->toDateString() !== $leave->end_date->toDateString();
+        $treatmentChanged = $this->editChangesTreatment($leave, $dailyTreatments, $deductionMode, $legacyDeductUm);
+        $financialsChanged = $datesChanged || $treatmentChanged || $type !== $oldType;
+        $editReason = trim((string) ($validated['edit_reason'] ?? '')) ?: null;
+
+        if (($datesChanged || $treatmentChanged) && $editReason === null) {
+            throw ValidationException::withMessages([
+                'edit_reason' => 'Alasan perubahan wajib diisi saat tanggal atau perlakuan potongan berubah.',
+            ]);
+        }
+
         $uploadedPhotoPath = null;
         if ($request->hasFile('photo')) {
             $uploadedPhotoPath = $this->imageCompressor->compressAndStore(
@@ -683,9 +717,6 @@ class HrLeaveController extends Controller
 
         $actor = Auth::user();
         $oldPhoto = $leave->photo;
-        $deductionMode = $validated['deduction_mode_edit'] ?? null;
-        $legacyDeductUm = $request->filled('deduct_um_edit');
-        $dailyTreatments = $validated['daily_treatments'] ?? null;
 
         try {
             $updated = $this->stateMachine->perform(
@@ -703,6 +734,8 @@ class HrLeaveController extends Controller
                     $deductionMode,
                     $legacyDeductUm,
                     $dailyTreatments,
+                    $financialsChanged,
+                    $editReason,
                 ) {
                     $oldType = $lockedLeave->type instanceof LeaveType
                         ? $lockedLeave->type->value
@@ -719,7 +752,9 @@ class HrLeaveController extends Controller
 
                     $targetDeduction = 0.0;
                     $hasMealAllowance = false;
-                    if ($usesDailyTreatments) {
+                    if (! $financialsChanged) {
+                        // Edit keterangan saja: saldo, ledger, dan keputusan harian tidak disentuh.
+                    } elseif ($usesDailyTreatments) {
                         // Sinkronisasi detail harus memakai rentang dan jenis baru,
                         // walaupun parent baru ditulis oleh state machine setelah callback.
                         $lockedLeave->setAttribute('type', $type);
@@ -761,11 +796,13 @@ class HrLeaveController extends Controller
                             ?: $this->leaveBalanceService->historicalExplicitDeductionForLeave($lockedLeave);
                     }
 
-                    $deductUm = $usesDailyTreatments
-                        ? $hasMealAllowance
-                        : $effectiveDeductionMode === 'MEAL_ALLOWANCE';
+                    $deductUm = ! $financialsChanged
+                        ? (bool) $lockedLeave->deduct_um
+                        : ($usesDailyTreatments
+                            ? $hasMealAllowance
+                            : $effectiveDeductionMode === 'MEAL_ALLOWANCE');
 
-                    if ($isApproved) {
+                    if ($isApproved && $financialsChanged) {
                         $this->leaveBalanceService->reconcileLeaveBalanceForHrOverride(
                             $lockedLeave,
                             $targetDeduction,
@@ -826,6 +863,17 @@ class HrLeaveController extends Controller
                         }
                     }
 
+                    // Riwayat edit disimpan di transaksi yang sama dengan perubahan pengajuan.
+                    $this->approvalAssignmentService->recordAction(
+                        $lockedLeave,
+                        $actor,
+                        LeaveApprovalAssignmentService::CAPACITY_HR,
+                        'HR_EDIT',
+                        $lockedLeave->status,
+                        $lockedLeave->status,
+                        $editReason,
+                    );
+
                     return $updateData;
                 }
             );
@@ -866,6 +914,51 @@ class HrLeaveController extends Controller
         return redirect()
             ->route('hr.leave.show', $leave->id)
             ->with('success', 'Data pengajuan berhasil diperbarui.');
+    }
+
+    /**
+     * Apakah perlakuan potongan pada form edit berbeda dari yang tampil di modal.
+     *
+     * @param  array<string, string>|null  $dailyTreatments
+     */
+    private function editChangesTreatment(
+        LeaveRequest $leave,
+        ?array $dailyTreatments,
+        ?string $deductionMode,
+        bool $legacyDeductUm,
+    ): bool {
+        if (is_array($dailyTreatments)) {
+            $current = $this->leaveRequestDayService->previewDateRange($leave)
+                ->mapWithKeys(fn (\App\Models\LeaveRequestDay $day): array => [
+                    $day->leave_date->toDateString() => match ($day->treatment) {
+                        \App\Models\LeaveRequestDay::MEAL_ALLOWANCE => 'MEAL_ALLOWANCE',
+                        \App\Models\LeaveRequestDay::LEAVE_BALANCE => (float) $day->deduction_amount === 0.5
+                            ? 'LEAVE_BALANCE_0_5'
+                            : 'LEAVE_BALANCE_1',
+                        default => 'NONE',
+                    },
+                ])
+                ->all();
+            $submitted = $dailyTreatments;
+            ksort($current);
+            ksort($submitted);
+
+            return $current !== $submitted;
+        }
+
+        $submittedMode = $deductionMode ?? ($legacyDeductUm ? 'MEAL_ALLOWANCE' : null);
+        if ($submittedMode === null) {
+            return false;
+        }
+
+        $net = $this->leaveBalanceService->currentNetDeductionForLeave($leave);
+        $currentMode = $leave->deduct_um
+            ? 'MEAL_ALLOWANCE'
+            : (abs($net - 0.5) < 0.0001
+                ? 'LEAVE_BALANCE_HALF_DAY'
+                : ($net > 0 || $this->leaveBalanceService->isAnnualLeave($leave) ? 'LEAVE_BALANCE' : 'NONE'));
+
+        return $submittedMode !== $currentMode;
     }
 
     /**
@@ -1016,8 +1109,11 @@ class HrLeaveController extends Controller
             ])],
         ]);
 
-        // Pastikan status valid
-        $allowedStatus = [LeaveRequest::PENDING_HR];
+        // Approval final satu tahap boleh dari PENDING_SUPERVISOR; selain itu tetap PENDING_HR saja.
+        $singleStageFinal = $this->approvalAssignmentService->isSingleStageFinal($leave);
+        $allowedStatus = $singleStageFinal
+            ? [LeaveRequest::PENDING_SUPERVISOR, LeaveRequest::PENDING_HR]
+            : [LeaveRequest::PENDING_HR];
         if (! in_array($leave->status, $allowedStatus)) {
             return redirect()->back()->with('error', 'Status pengajuan tidak valid untuk disetujui.');
         }
@@ -1026,7 +1122,10 @@ class HrLeaveController extends Controller
             return back()->with('error', 'Etika Profesi: Anda tidak dapat menyetujui pengajuan Anda sendiri.');
         }
 
-        if (! $this->canHrActOnLeave(auth()->user(), $leave)) {
+        $canAct = $singleStageFinal
+            ? $this->approvalAssignmentService->canFinalizeSingleStage(auth()->user(), $leave)
+            : $this->canHrActOnLeave(auth()->user(), $leave);
+        if (! $canAct) {
             return redirect()->back()->with('error', 'Anda tidak memiliki izin untuk menyetujui pengajuan ini.');
         }
 
@@ -1045,12 +1144,14 @@ class HrLeaveController extends Controller
 
         $actor = auth()->user();
 
-        // PENDING_HR → HRD/HR Staff final approve
+        // PENDING_HR → HRD/HR Staff final approve (approval final satu tahap: juga dari PENDING_SUPERVISOR)
+        $fromStatus = null;
         try {
             $approved = $this->stateMachine->perform(
                 $leave,
                 LeaveRequestStateMachine::APPROVE,
-                function (LeaveRequest $lockedLeave) use ($request, $actor, $isAutomaticLeaveDeduction) {
+                function (LeaveRequest $lockedLeave) use ($request, $actor, $isAutomaticLeaveDeduction, &$fromStatus) {
+                    $fromStatus = $lockedLeave->status;
                     if ($isAutomaticLeaveDeduction || $request->has('daily_treatments')) {
                         $targetDeduction = $isAutomaticLeaveDeduction
                             ? $this->leaveRequestDayService->saveAutomaticLeaveDecisions($lockedLeave, $actor->id)
@@ -1112,7 +1213,7 @@ class HrLeaveController extends Controller
 
                     // Potong cuti (CUTI: otomatis berdasarkan hari kerja efektif)
                     if (! $shouldDeductUM && $leaveTypeValue === LeaveType::CUTI->value) {
-                        $this->leaveBalanceService->deductLeaveBalanceForLeave($lockedLeave);
+                        $this->leaveRequestDayService->syncAndDeductAnnualLeave($lockedLeave);
                     }
 
                     // Potong cuti (SAKIT)
@@ -1140,8 +1241,20 @@ class HrLeaveController extends Controller
                     ];
                 },
                 [],
-                LeaveRequest::PENDING_HR,
-                function (LeaveRequest $lockedLeave) {
+                $allowedStatus,
+                function (LeaveRequest $lockedLeave) use ($singleStageFinal, $actor, &$fromStatus) {
+                    // Riwayat approval final satu tahap dicatat dalam transaksi yang sama dengan keputusan saldo.
+                    if ($singleStageFinal) {
+                        $this->approvalAssignmentService->recordAction(
+                            $lockedLeave,
+                            $actor,
+                            $this->approvalAssignmentService->initialApprovalCapacity($lockedLeave->user),
+                            'APPROVE',
+                            (string) $fromStatus,
+                            $lockedLeave->status,
+                        );
+                    }
+
                     // [AUTO DELETE DUPLIKAT] Hapus pengajuan duplikat yang masih pending
                     $this->duplicateCleanupService->deleteDuplicatePendingLeaveRequests($lockedLeave);
                 }
@@ -1178,7 +1291,10 @@ class HrLeaveController extends Controller
             'notes_hrd' => 'required|string|max:1000',
         ]);
 
-        $allowedStatus = [LeaveRequest::PENDING_HR];
+        $singleStageFinal = $this->approvalAssignmentService->isSingleStageFinal($leave);
+        $allowedStatus = $singleStageFinal
+            ? [LeaveRequest::PENDING_SUPERVISOR, LeaveRequest::PENDING_HR]
+            : [LeaveRequest::PENDING_HR];
         if (! in_array($leave->status, $allowedStatus)) {
             return redirect()->back()->with('error', 'Status pengajuan tidak valid untuk ditolak.');
         }
@@ -1187,14 +1303,29 @@ class HrLeaveController extends Controller
             return back()->with('error', 'Etika Profesi: Anda tidak dapat menolak pengajuan Anda sendiri.');
         }
 
-        if (! $this->canHrActOnLeave(auth()->user(), $leave)) {
+        $canAct = $singleStageFinal
+            ? $this->approvalAssignmentService->canFinalizeSingleStage(auth()->user(), $leave)
+            : $this->canHrActOnLeave(auth()->user(), $leave);
+        if (! $canAct) {
             return redirect()->back()->with('error', 'Anda tidak memiliki izin untuk menolak pengajuan ini.');
         }
 
         $rejected = $this->stateMachine->perform(
             $leave,
             LeaveRequestStateMachine::REJECT,
-            function (LeaveRequest $lockedLeave) use ($request) {
+            function (LeaveRequest $lockedLeave) use ($request, $singleStageFinal) {
+                if ($singleStageFinal) {
+                    $this->approvalAssignmentService->recordAction(
+                        $lockedLeave,
+                        auth()->user(),
+                        $this->approvalAssignmentService->initialApprovalCapacity($lockedLeave->user),
+                        'REJECT',
+                        $lockedLeave->status,
+                        LeaveRequest::STATUS_REJECTED,
+                        $request->notes_hrd,
+                    );
+                }
+
                 // Audit trail di notes
                 $currentNotes = $lockedLeave->notes;
                 $systemNote = '[System] Ditolak oleh HR ('.auth()->user()->name.') pada '.now()->format('d M Y H:i');
@@ -1208,7 +1339,7 @@ class HrLeaveController extends Controller
                 ];
             },
             [],
-            LeaveRequest::PENDING_HR
+            $allowedStatus
         );
 
         if (! $rejected) {

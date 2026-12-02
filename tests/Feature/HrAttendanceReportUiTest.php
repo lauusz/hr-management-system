@@ -3,9 +3,12 @@
 use App\Enums\UserRole;
 use App\Models\EmployeeProfile;
 use App\Models\LeaveRequest;
+use App\Models\OfficeHoliday;
 use App\Models\Position;
 use App\Models\Pt;
 use App\Models\User;
+use App\Services\Attendance\MonthlyAttendanceReportService;
+use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -109,8 +112,8 @@ it('renders redesigned user-friendly UI, exact 12-column order, KPI stats, stick
         'status' => LeaveRequest::STATUS_APPROVED,
     ]);
     DB::table('leave_request_days')->insert([
-        ['leave_request_id' => $leave->id, 'leave_date' => '2026-11-10', 'created_at' => now(), 'updated_at' => now()],
-        ['leave_request_id' => $leave->id, 'leave_date' => '2026-11-11', 'created_at' => now(), 'updated_at' => now()],
+        ['leave_request_id' => $leave->id, 'leave_date' => '2026-11-10', 'treatment' => 'LEAVE_BALANCE', 'deduction_amount' => 1, 'created_at' => now(), 'updated_at' => now()],
+        ['leave_request_id' => $leave->id, 'leave_date' => '2026-11-11', 'treatment' => 'LEAVE_BALANCE', 'deduction_amount' => 1, 'created_at' => now(), 'updated_at' => now()],
     ]);
 
     $response = $this->actingAs($hrd)->get(route('hr.reports.attendance', [
@@ -213,15 +216,16 @@ it('menghitung Semua Bulan sebagai 26 Desember tahun sebelumnya sampai 25 Desemb
     ]);
     // 25 Des 2025 dan 26 Des 2026 berada di luar Semua Bulan 2026; sisanya di dalam.
     foreach (['2025-12-25', '2025-12-26', '2026-01-25', '2026-01-26', '2026-12-25', '2026-12-26'] as $date) {
-        DB::table('leave_request_days')->insert(['leave_request_id' => $leave->id, 'leave_date' => $date, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('leave_request_days')->insert(['leave_request_id' => $leave->id, 'leave_date' => $date, 'treatment' => 'LEAVE_BALANCE', 'deduction_amount' => 1, 'created_at' => now(), 'updated_at' => now()]);
     }
 
     $detail = fn (string|int $month) => $this->actingAs($hrd)->getJson(route('hr.reports.attendance.detail', [
         'employee' => $employee->id, 'month' => $month, 'year' => 2026, 'category' => 'CUTI',
     ]));
 
-    $detail('all')->assertOk()->assertJson(['start' => '2025-12-26', 'end' => '2026-12-25', 'total' => 4]);
-    $detail(1)->assertOk()->assertJson(['start' => '2025-12-26', 'end' => '2026-01-25', 'total' => 2]);
+    // Minggu 25 Januari tetap di dalam periode, tetapi tidak memotong cuti.
+    $detail('all')->assertOk()->assertJson(['start' => '2025-12-26', 'end' => '2026-12-25', 'total' => 3]);
+    $detail(1)->assertOk()->assertJson(['start' => '2025-12-26', 'end' => '2026-01-25', 'total' => 1]);
     $detail(2)->assertOk()->assertJson(['start' => '2026-01-26', 'end' => '2026-02-25', 'total' => 1]);
 
     $this->actingAs($hrd)
@@ -244,4 +248,93 @@ it('menolak nilai bulan yang tidak sah tanpa error 500', function () {
             ->get(route('hr.reports.attendance', ['month' => $invalid]))
             ->assertRedirect(route('hr.reports.attendance'));
     }
+});
+
+it('menghitung cuti berbobot menurut role pada tabel dan modal', function (UserRole $role, float $expected) {
+    ensureAttendanceReportTestSchema($this);
+    $hrd = User::factory()->create(['role' => UserRole::HRD]);
+    $employee = User::factory()->create(['role' => $role, 'status' => User::STATUS_ACTIVE, 'leave_balance' => 7]);
+    $leave = LeaveRequest::create([
+        'user_id' => $employee->id, 'type' => 'CUTI', 'start_date' => '2026-11-06', 'end_date' => '2026-11-20',
+        'reason' => 'Cuti terjadwal', 'status' => LeaveRequest::STATUS_APPROVED,
+    ]);
+    for ($date = Carbon::parse('2026-11-06'); $date->lte('2026-11-20'); $date->addDay()) {
+        DB::table('leave_request_days')->insert([
+            'leave_request_id' => $leave->id, 'leave_date' => $date->toDateString(),
+            'treatment' => 'LEAVE_BALANCE', 'deduction_amount' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
+    $this->actingAs($hrd);
+    foreach ([11, 'all'] as $month) {
+        $page = $this->get(route('hr.reports.attendance', ['month' => $month, 'year' => 2026]))->assertOk();
+        $entries = $page->viewData('report')[$employee->id]['CUTI'];
+        expect((float) MonthlyAttendanceReportService::categoryTotal('CUTI', $entries))->toBe($expected);
+        $detail = $this->getJson(route('hr.reports.attendance.detail', [
+            'employee' => $employee->id, 'month' => $month, 'year' => 2026, 'category' => 'CUTI',
+        ]))->assertOk();
+        expect((float) $detail->json('total'))->toBe($expected)
+            ->and(collect($detail->json('entries'))->contains(fn ($entry) => Carbon::parse($entry['date'])->isSunday()))->toBeFalse();
+    }
+    expect((float) $employee->fresh()->leave_balance)->toBe(7.0)
+        ->and(DB::table('leave_request_days')->where('leave_request_id', $leave->id)->count())->toBe(15)
+        ->and(DB::table('leave_balance_transactions')->where('user_id', $employee->id)->count())->toBe(0);
+})->with([
+    'manager' => [UserRole::MANAGER, 11.0],
+    'hrd' => [UserRole::HRD, 11.0],
+    'employee' => [UserRole::EMPLOYEE, 12.0],
+]);
+
+it('mengecualikan UM dan libur dari cuti serta menjaga pecahan, tanggal unik dan kategori lain', function () {
+    ensureAttendanceReportTestSchema($this);
+    $hrd = User::factory()->create(['role' => UserRole::HRD]);
+    $employee = User::factory()->create(['role' => UserRole::EMPLOYEE, 'leave_balance' => 7]);
+    $leave = LeaveRequest::create([
+        'user_id' => $employee->id, 'type' => 'CUTI', 'start_date' => '2026-11-06', 'end_date' => '2026-11-12',
+        'reason' => 'Keputusan harian', 'status' => LeaveRequest::STATUS_APPROVED,
+    ]);
+    foreach ([
+        ['2026-11-06', 'LEAVE_BALANCE', 0.5], ['2026-11-07', 'LEAVE_BALANCE', 1],
+        ['2026-11-08', 'LEAVE_BALANCE', 1], ['2026-11-09', 'MEAL_ALLOWANCE', 0],
+        ['2026-11-10', 'LEAVE_BALANCE', 1], ['2026-11-11', 'NONE', 0], ['2026-11-12', 'LEAVE_BALANCE', 1],
+    ] as [$date, $treatment, $amount]) {
+        DB::table('leave_request_days')->insert([
+            'leave_request_id' => $leave->id, 'leave_date' => $date, 'treatment' => $treatment,
+            'deduction_amount' => $amount, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+    foreach ([['2026-11-06', false, false], ['2026-11-10', true, false], ['2026-11-12', true, true]] as [$date, $active, $deducts]) {
+        OfficeHoliday::create([
+            'holiday_date' => $date, 'name' => 'Libur kantor', 'type' => OfficeHoliday::TYPE_COMPANY,
+            'is_active' => $active, 'deducts_leave' => $deducts,
+        ]);
+    }
+    foreach ([
+        ['CUTI', '2026-11-12', LeaveRequest::STATUS_APPROVED],
+        ['CUTI', '2026-11-13', LeaveRequest::PENDING_HR],
+        ['SAKIT', '2026-11-08', LeaveRequest::STATUS_APPROVED],
+    ] as [$type, $date, $status]) {
+        $extra = LeaveRequest::create([
+            'user_id' => $employee->id, 'type' => $type, 'start_date' => $date, 'end_date' => $date,
+            'reason' => 'Pembanding', 'status' => $status,
+        ]);
+        DB::table('leave_request_days')->insert([
+            'leave_request_id' => $extra->id, 'leave_date' => $date, 'treatment' => 'LEAVE_BALANCE',
+            'deduction_amount' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
+    $this->actingAs($hrd);
+    $page = $this->get(route('hr.reports.attendance', ['month' => 11, 'year' => 2026]))->assertOk();
+    $report = $page->viewData('report')[$employee->id];
+    expect(MonthlyAttendanceReportService::categoryTotal('CUTI', $report['CUTI']))->toEqual(2)
+        ->and(MonthlyAttendanceReportService::categoryTotal('SAKIT', $report['SAKIT']))->toBe(1);
+    $detail = $this->getJson(route('hr.reports.attendance.detail', [
+        'employee' => $employee->id, 'month' => 11, 'year' => 2026, 'category' => 'CUTI',
+    ]))->assertOk();
+    expect((float) $detail->json('total'))->toBe(2.0)
+        ->and(array_column($detail->json('entries'), 'date'))->toBe(['2026-11-06', '2026-11-07', '2026-11-12'])
+        ->and(array_column($detail->json('entries'), 'amount'))->toEqual([0.5, 0.5, 1])
+        ->and($detail->json('entries.2.references'))->toHaveCount(2)
+        ->and((float) $employee->fresh()->leave_balance)->toBe(7.0);
 });

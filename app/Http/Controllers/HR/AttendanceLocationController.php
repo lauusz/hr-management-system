@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\AttendanceLocation;
 use App\Models\EmployeeShift;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class AttendanceLocationController extends Controller
@@ -102,7 +104,25 @@ class AttendanceLocationController extends Controller
 
     public function destroy(AttendanceLocation $location)
     {
-        $location->delete();
+        // Lokasi yang menjadi penempatan jadwal atau snapshot absensi menjaga riwayat; FK RESTRICT jadi pengaman terakhir.
+        $inUse = AttendanceLocation::workLocationReady()
+            && collect(['employee_work_schedule_groups', 'employee_work_schedules', 'attendance_events'])
+                ->contains(fn (string $table) => DB::table($table)->where('work_location_id', $location->id)->exists());
+        if (! $inUse) {
+            try {
+                $location->delete();
+            } catch (QueryException $exception) {
+                if ($exception->getCode() !== '23000') {
+                    throw $exception;
+                }
+                $inUse = true;
+            }
+        }
+        if ($inUse) {
+            return redirect()
+                ->route('hr.locations.index')
+                ->with('error', 'Lokasi masih dipakai pada jadwal kerja atau riwayat absensi.');
+        }
 
         return redirect()
             ->route('hr.locations.index')

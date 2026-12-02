@@ -753,7 +753,7 @@
                         <article class="pesona-m-item-card {{ ! $item->is_active ? 'is-inactive' : '' }}">
                             <div class="pesona-m-item-top">
                                 @if($item->image_path)
-                                    <img class="pesona-item-thumb" src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($item->image_path) }}" alt="Foto {{ $item->name }}" loading="lazy">
+                                    <img class="pesona-item-thumb" src="{{ asset('storage/'.$item->image_path) }}" alt="Foto {{ $item->name }}" loading="lazy">
                                 @else
                                     <span class="pesona-item-thumb pesona-item-thumb-placeholder" aria-label="Tanpa foto">
                                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -869,7 +869,7 @@
                                     <td>
                                         <div class="pesona-d-item-cell">
                                             @if($item->image_path)
-                                                <img class="pesona-item-thumb" src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($item->image_path) }}" alt="Foto {{ $item->name }}" loading="lazy">
+                                                <img class="pesona-item-thumb" src="{{ asset('storage/'.$item->image_path) }}" alt="Foto {{ $item->name }}" loading="lazy">
                                             @else
                                                 <span class="pesona-item-thumb pesona-item-thumb-placeholder" aria-label="Tanpa foto">
                                                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

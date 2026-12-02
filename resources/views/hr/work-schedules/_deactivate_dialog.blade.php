@@ -10,7 +10,7 @@
         <h2 id="ws-deact-title">Nonaktifkan Jadwal?</h2>
         <p id="ws-deact-name" class="ws-deact-name"></p>
         <p id="ws-deact-scope" class="ws-deact-scope"></p>
-        <p>Absensi baru mengikuti jadwal reguler. Data tetap tersimpan dan absensi lama tidak berubah.</p>
+        <p class="ws-deact-note">Absensi baru akan mengikuti jadwal reguler.</p>
         <div class="ws-deact-actions">
             <button type="button" class="ws-btn ws-btn--outline" id="ws-deact-cancel">Batal</button>
             <button type="submit" class="ws-btn ws-btn--submit" id="ws-deact-submit">Nonaktifkan</button>

@@ -515,7 +515,11 @@
                 row.append(top);
                 addText(row, 'div', 'emp-ledger-row__meta', `${transaction.occurred_at} · Dari ${formatDays(transaction.balance_before)} ke ${formatDays(transaction.balance_after)}`);
                 if (transaction.leave_request) {
-                    addText(row, 'div', 'emp-ledger-row__reference', `${transaction.leave_request.label} · ${transaction.leave_request.period}`);
+                    const reference = addText(row, 'div', 'emp-ledger-row__reference', '');
+                    const referenceLink = document.createElement('a');
+                    referenceLink.href = transaction.leave_request.url;
+                    referenceLink.textContent = `${transaction.leave_request.label} · ${transaction.leave_request.period}`;
+                    reference.append(referenceLink);
                     if (transaction.leave_request.hr_note) {
                         addText(row, 'div', 'emp-ledger-row__note', `Catatan HRD: ${transaction.leave_request.hr_note}`);
                     }

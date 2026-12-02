@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\BuildsOvertimeMasterRecap;
 use App\Models\AttendanceEvent;
 use App\Models\AttendanceLocation;
 use App\Models\EmployeeShift;
@@ -9,6 +10,7 @@ use App\Models\OfficeHoliday;
 use App\Models\User;
 use App\Models\WorkSchedule;
 use App\Services\Attendance\AllowedAttendanceLocationResolver;
+use App\Services\Attendance\AttendanceActionStateService;
 use App\Services\Attendance\AttendanceHistoryService;
 use App\Services\Image\ImageCompressor;
 use Carbon\Carbon;
@@ -22,6 +24,8 @@ use Illuminate\Support\Facades\Storage;
 
 class AttendanceController extends Controller
 {
+    use BuildsOvertimeMasterRecap; // resolveDateFilter(): periode 26–25 WIB / rentang manual, dipakai bersama Master Lembur
+
     private const EVENT_COOLDOWN_MINUTES = 15;
 
     private const MAX_LOCATION_ACCURACY_METERS = 100;
@@ -51,6 +55,7 @@ class AttendanceController extends Controller
         return view('attendance.dashboard', [
             'events' => $events,
             'latestAttendanceEvent' => $latestAttendanceEvent,
+            'actionState' => app(AttendanceActionStateService::class)->resolve(Auth::id()),
             'attendance' => null,
             'activeAttendance' => null,
             'activeAttendanceEndAt' => null,
@@ -61,23 +66,50 @@ class AttendanceController extends Controller
     public function history(Request $request)
     {
         $userId = Auth::id();
-        $dateStart = $request->query('date_start')
-            ? Carbon::parse($request->query('date_start'))->startOfDay()
-            : now()->startOfMonth()->startOfDay();
-        $dateEnd = $request->query('date_end')
-            ? Carbon::parse($request->query('date_end'))->endOfDay()
-            : now()->endOfDay();
 
-        if ($dateStart->gt($dateEnd)) {
-            [$dateStart, $dateEnd] = [$dateEnd->copy()->startOfDay(), $dateStart->copy()->endOfDay()];
+        // Filter: Periode Cut-off (period_month/period_year = bulan akhir periode) atau Rentang Tanggal (start_date/end_date).
+        // Tautan lama date_start/date_end diperlakukan sebagai rentang manual.
+        $default = $this->resolveDateFilter(new Request);
+        $text = fn (string $key) => is_string($v = $request->query($key)) ? trim($v) : '';
+        $mode = $request->query('date_mode');
+        $startDate = $text('start_date');
+        $endDate = $text('end_date');
+        if ($mode === null && ($request->has('date_start') || $request->has('date_end'))) {
+            [$mode, $startDate, $endDate] = ['manual', $text('date_start'), $text('date_end')];
         }
 
-        $sessions = $this->attendanceHistoryService->getHistory($userId, $dateStart, $dateEnd);
+        if ($mode === 'manual') {
+            $filter = $startDate === '' || $endDate === ''
+                ? ['mode' => 'manual', 'start' => null, 'end' => null, 'error' => 'Lengkapi tanggal awal dan tanggal akhir.'] + $default
+                : $this->resolveDateFilter(new Request(['date_mode' => 'manual', 'overtime_date_range' => $startDate.' sampai '.$endDate]));
+        } else {
+            $filter = $this->resolveDateFilter(new Request(array_filter([
+                'date_mode' => $mode ?? 'period',
+                'period_month' => $request->has('period_month') ? $text('period_month') : null,
+                'period_year' => $request->has('period_year') ? $text('period_year') : null,
+            ], fn ($v) => $v !== null)));
+        }
+
+        if ($filter['error'] !== null) {
+            $filter['error'] = str_replace('Tanggal lembur', 'Tanggal', $filter['error']); // pesan bersama Master Lembur
+        }
+
+        // Riwayat per tanggal kerja (Clock Out lewat tengah malam tetap di sesi shift asal); input tidak valid = daftar kosong.
+        $sessions = $filter['error'] === null
+            ? $this->attendanceHistoryService->getHistory($userId, $filter['start'], $filter['end'])
+            : collect();
+
+        $current = Carbon::create($default['year'], $default['month'], 1);
+        $years = collect([$current->copy()->subMonths(24)->year, $current->copy()->addMonth()->year, $filter['year']]);
 
         return view('attendance.history', [
             'sessions' => $sessions,
-            'date_start' => $dateStart->toDateString(),
-            'date_end' => $dateEnd->toDateString(),
+            'filter' => $filter,
+            'isDefaultFilter' => $filter['error'] === null && $filter['mode'] === 'period' && $filter['is_default'],
+            'startDate' => $startDate,
+            'endDate' => $endDate,
+            'monthOptions' => collect(range(1, 12))->mapWithKeys(fn ($m) => [$m => Carbon::create(2000, $m, 1)->translatedFormat('F')])->all(),
+            'yearOptions' => range($years->max(), $years->min()),
         ]);
     }
 
@@ -171,7 +203,7 @@ class AttendanceController extends Controller
         $user = Auth::user();
         $photoPath = null;
 
-        if ($cooldownEvent = $this->activeCooldownEvent($user->id)) {
+        if ($cooldownEvent = $this->blockingEvent($user->id, $eventType, $isRemote, now())) {
             return $this->cooldownResponse($cooldownEvent);
         }
 
@@ -257,21 +289,32 @@ class AttendanceController extends Controller
                 User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
                 $eventIsWita = (bool) ($shiftSnapshot['schedule_is_wita'] ?? $employeeShift->shift->is_wita);
 
-                if ($cooldownEvent = $this->activeCooldownEvent($user->id)) {
+                if ($cooldownEvent = $this->blockingEvent($user->id, $eventType, $isRemote, $occurredAt)) {
                     return ['event' => $cooldownEvent, 'is_cooldown' => true];
                 }
 
                 if ($eventType === AttendanceEvent::CLOCK_OUT) {
-                    $previousEvent = AttendanceEvent::query()
-                        ->where('user_id', $user->id)
-                        ->latest('occurred_at')
-                        ->latest('id')
-                        ->first();
+                    // Shift yang masih menunggu Clock Out (termasuk lembur lewat tengah malam) menjadi acuan tanggal kerja.
+                    // Development: Clock Out ulang mewarisi snapshot/tanggal kerja dari Clock Out terakhir shift yang sama.
+                    $pairedClockIn = app(AttendanceActionStateService::class)->clockOutTarget($user->id, $occurredAt)
+                        ?? ($isRemote ? null : app(AttendanceActionStateService::class)->reClockOut($user->id, $occurredAt)['anchor'] ?? null);
 
-                    if ($previousEvent?->event_type === AttendanceEvent::CLOCK_IN
-                        && $this->canPairWithClockIn($previousEvent, $occurredAt, $employeeShift)) {
-                        $shiftSnapshot = $this->clockOutShiftSnapshot($previousEvent, $employeeShift);
-                        $eventIsWita = $previousEvent->is_wita ?? $eventIsWita;
+                    if (! $pairedClockIn) {
+                        $previousEvent = AttendanceEvent::query()
+                            ->where('user_id', $user->id)
+                            ->latest('occurred_at')
+                            ->latest('id')
+                            ->first();
+
+                        if ($previousEvent?->event_type === AttendanceEvent::CLOCK_IN
+                            && $this->canPairWithClockIn($previousEvent, $occurredAt, $employeeShift)) {
+                            $pairedClockIn = $previousEvent;
+                        }
+                    }
+
+                    if ($pairedClockIn) {
+                        $shiftSnapshot = $this->clockOutShiftSnapshot($pairedClockIn, $employeeShift);
+                        $eventIsWita = $pairedClockIn->is_wita ?? $eventIsWita;
                     }
                 }
 
@@ -384,6 +427,20 @@ class AttendanceController extends Controller
             ->first();
     }
 
+    /**
+     * Event yang menahan submit. Development + Clock Out ulang pada shift yang sudah punya Clock Out:
+     * aturan jeda dari AttendanceActionStateService::reClockOut() (sama dengan tombol). Selain itu cooldown existing.
+     */
+    private function blockingEvent(int $userId, string $eventType, bool $isRemote, Carbon $now): ?AttendanceEvent
+    {
+        if ($eventType === AttendanceEvent::CLOCK_OUT && ! $isRemote
+            && ($re = app(AttendanceActionStateService::class)->reClockOut($userId, $now))) {
+            return $now->lt($re['enable_at']) ? $re['anchor'] : null;
+        }
+
+        return $this->activeCooldownEvent($userId);
+    }
+
     private function activeCooldownEvent(int $userId): ?AttendanceEvent
     {
         return AttendanceEvent::query()
@@ -456,6 +513,11 @@ class AttendanceController extends Controller
                     'schedule_is_wita' => $schedule->is_wita,
                     'attendance_location_scope' => $this->attendanceLocationScope($employeeShift),
                 ];
+                if (AttendanceLocation::workLocationReady()) {
+                    // Nama dari snapshot jadwal harian, bukan master, agar perubahan nama master tidak mengubah riwayat.
+                    $snapshot['work_location_id'] = $schedule->work_location_id;
+                    $snapshot['work_location_name_snapshot'] = $schedule->work_location_name_snapshot;
+                }
                 if (! Schema::hasColumns('attendance_events', ['shift_name_snapshot', 'schedule_is_holiday', 'is_wita'])) {
                     $snapshot['schedule_incomplete'] = true;
                 } else {
@@ -528,6 +590,11 @@ class AttendanceController extends Controller
             'is_overnight' => $clockIn->is_overnight ?? $fallback['is_overnight'],
             'attendance_location_scope' => $clockIn->attendance_location_scope ?? $fallback['attendance_location_scope'],
         ];
+        if (AttendanceLocation::workLocationReady()) {
+            // Selalu dari Clock In pasangan (termasuk NULL pada event lama), tanpa fallback ke jadwal saat ini.
+            $snapshot['work_location_id'] = $clockIn->work_location_id;
+            $snapshot['work_location_name_snapshot'] = $clockIn->work_location_name_snapshot;
+        }
         if ($clockIn->schedule_is_holiday !== null) {
             $snapshot['shift_name_snapshot'] = $clockIn->shift_name_snapshot;
             $snapshot['schedule_is_holiday'] = $clockIn->schedule_is_holiday;

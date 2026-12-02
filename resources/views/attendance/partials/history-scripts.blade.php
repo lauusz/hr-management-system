@@ -1,59 +1,30 @@
-<link rel="stylesheet" href="{{ asset('vendor/flatpickr/4.6.13/flatpickr.min.css') }}">
-<script src="{{ asset('vendor/flatpickr/4.6.13/flatpickr.min.js') }}"></script>
 <script>
     (function () {
-        const toggleButton = document.getElementById('attendanceHistoryFilterToggle');
-        const filterPanel = document.getElementById('attendanceHistoryFilterPanel');
-        const rangeInput = document.getElementById('attendance_date_range');
-        const startInput = document.getElementById('attendance_date_start');
-        const endInput = document.getElementById('attendance_date_end');
+        // Mode filter segmented switch: tampilkan & aktifkan hanya field mode terpilih.
+        const form = document.getElementById('attendanceHistoryFilterForm');
+        const modeInput = document.getElementById('ah_date_mode');
+        if (form && modeInput) {
+            const buttons = form.querySelectorAll('[data-ah-switch]');
+            const groups = form.querySelectorAll('[data-ah-mode]');
 
-        // Toggle Filter Panel
-        if (toggleButton && filterPanel) {
-            toggleButton.addEventListener('click', function () {
-                const isHidden = filterPanel.style.display === 'none';
-                filterPanel.style.display = isHidden ? '' : 'none';
-                toggleButton.classList.toggle('active', isHidden);
-                toggleButton.setAttribute('aria-expanded', String(isHidden));
-            });
-        }
-
-        // Flatpickr Kalender Bahasa Indonesia
-        if (rangeInput && typeof flatpickr === 'function') {
-            const indonesianLocale = {
-                weekdays: {
-                    shorthand: ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'],
-                    longhand: ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'],
-                },
-                months: {
-                    shorthand: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'],
-                    longhand: ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'],
-                },
-                firstDayOfWeek: 1,
-                rangeSeparator: ' sampai ',
+            const syncMode = (mode) => {
+                modeInput.value = mode;
+                buttons.forEach((btn) => {
+                    const active = btn.dataset.ahSwitch === mode;
+                    btn.classList.toggle('is-active', active);
+                    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+                });
+                groups.forEach((group) => {
+                    const active = group.dataset.ahMode === mode;
+                    group.hidden = !active;
+                    group.querySelectorAll('select, input').forEach((input) => {
+                        input.disabled = !active;
+                    });
+                });
             };
 
-            function syncHiddenDates(selectedDates, dateStr, instance) {
-                if (selectedDates.length === 0) {
-                    return;
-                }
-                const first = selectedDates[0];
-                const last = selectedDates[selectedDates.length - 1];
-                startInput.value = instance.formatDate(first, 'Y-m-d');
-                endInput.value = instance.formatDate(last, 'Y-m-d');
-            }
-
-            flatpickr(rangeInput, {
-                mode: 'range',
-                dateFormat: 'Y-m-d',
-                altInput: true,
-                altFormat: 'j M Y',
-                locale: indonesianLocale,
-                maxDate: rangeInput.dataset.maxDate,
-                defaultDate: [rangeInput.dataset.dateStart, rangeInput.dataset.dateEnd],
-                disableMobile: true,
-                onChange: syncHiddenDates,
-                onClose: syncHiddenDates,
+            buttons.forEach((btn) => {
+                btn.addEventListener('click', () => syncMode(btn.dataset.ahSwitch));
             });
         }
 

@@ -372,12 +372,29 @@ class HRAttendanceController extends Controller
         $isOvernight = $scheduleEvent->is_overnight ?? $shiftDay?->is_overnight;
         $selectedLocations = $employeeShift?->locations->pluck('name')->filter()->implode(', ') ?? '';
 
+        // Batas jadwal (presisi menit, zona event acuan) untuk highlight tampilan; tidak memengaruhi approval atau rekap.
+        $lateEventIds = $earlyEventIds = [];
+        if (! $scheduleEvent->schedule_is_holiday && $startTime && $endTime) {
+            $timezone = $scheduleEvent->attendanceTimezone();
+            $scheduleStart = Carbon::parse($workDate->toDateString().' '.substr($startTime, 0, 5), $timezone);
+            $scheduleEnd = Carbon::parse($workDate->toDateString().' '.substr($endTime, 0, 5), $timezone);
+            if ($isOvernight || $scheduleEnd->lte($scheduleStart)) {
+                $scheduleEnd->addDay();
+            }
+
+            $minute = fn (AttendanceEvent $e) => $e->occurred_at->copy()->timezone($timezone)->startOfMinute();
+            $lateEventIds = $clockIns->filter(fn ($e) => $minute($e)->gt($scheduleStart))->pluck('id')->flip()->all();
+            $earlyEventIds = $clockOuts->filter(fn ($e) => $minute($e)->lt($scheduleEnd))->pluck('id')->flip()->all();
+        }
+
         return (object) [
             'user' => $event->user,
             'work_date' => $workDate,
             'events' => $events,
             'clock_ins' => $clockIns,
             'clock_outs' => $clockOuts,
+            'late_event_ids' => $lateEventIds,
+            'early_event_ids' => $earlyEventIds,
             'latest_occurred_at' => $events->last()->occurred_at,
             'attendance_location_scope' => $scheduleEvent->attendance_location_scope ?? match (true) {
                 $employeeShift?->is_flexible === true => 'Fleksibel',
@@ -392,14 +409,15 @@ class HRAttendanceController extends Controller
 
     private function workDateForEvent(AttendanceEvent $event): Carbon
     {
+        // Tanggal kerja tersimpan (snapshot) menang, agar Clock Out lembur lewat tengah malam tetap di shift asalnya.
+        if ($event->work_date !== null) {
+            return $event->work_date->copy()->startOfDay();
+        }
+
         $isOvernight = (bool) ($event->is_overnight ?? $event->attendanceShift?->is_overnight);
 
         if (! $isOvernight) {
             return $event->local_occurred_at->copy()->startOfDay();
-        }
-
-        if ($event->work_date !== null) {
-            return $event->work_date->copy()->startOfDay();
         }
 
         $workDate = $event->local_occurred_at->copy()->startOfDay();

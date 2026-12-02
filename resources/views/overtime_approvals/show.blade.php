@@ -159,8 +159,17 @@
             </div>
         </div>
 
-        <x-modal id="overtime-approve" title="Setujui Pengajuan Lembur?" type="confirm" variant="success" confirmLabel="Ya, Setujui" cancelLabel="Batal" :confirmFormAction="route('overtime-approvals.approve', $overtimeRequest)" confirmFormMethod="POST">
-            <p style="margin:0">Setujui pengajuan lembur <strong>{{ $overtimeRequest->user->name }}</strong>?</p>
+        <x-modal id="overtime-approve" title="Setujui Pengajuan Lembur?" type="form" variant="success">
+            <form method="POST" action="{{ route('overtime-approvals.approve', $overtimeRequest) }}">
+                @csrf
+                <p class="ot-modal-message">Setujui pengajuan lembur <strong>{{ $overtimeRequest->user->name }}</strong>?</p>
+                <label class="ot-modal-label" for="approval_note">Keterangan persetujuan</label>
+                <textarea class="ot-modal-textarea" id="approval_note" name="approval_note" maxlength="255" required>{{ old('approval_note') }}</textarea>
+                <div class="ot-modal-actions">
+                    <button type="button" class="modal-btn modal-btn-secondary" data-modal-close="true">Batal</button>
+                    <button type="submit" class="modal-btn modal-btn-primary">Ya, Setujui</button>
+                </div>
+            </form>
         </x-modal>
 
         <x-modal id="overtime-reject" title="Tolak Pengajuan Lembur?" type="form" variant="danger">
@@ -265,7 +274,7 @@
                     const trigger = document.querySelector('[data-modal-target="' + id + '"]');
                     if (!modal || !trigger) return;
                     trigger.addEventListener('click', function () {
-                        const focusTarget = modal.querySelector(id === 'overtime-reject' ? '#rejection_note' : '.modal-close');
+                        const focusTarget = modal.querySelector(id === 'overtime-reject' ? '#rejection_note' : '#approval_note');
                         if (focusTarget) focusTarget.focus();
                     });
                     modal.addEventListener('click', function (event) {
@@ -277,6 +286,9 @@
                 });
                 @if($errors->has('rejection_note'))
                     document.querySelector('[data-modal-target="overtime-reject"]').click();
+                @endif
+                @if($errors->has('approval_note'))
+                    document.querySelector('[data-modal-target="overtime-approve"]').click();
                 @endif
             });
         </script>

@@ -11,9 +11,9 @@
         * { box-sizing: border-box; }
         body {
             margin: 0;
-            padding: 18px 20px 22px;
-            background: #f8fafc;
-            color: #0f172a;
+            padding: 16px 20px 20px;
+            background: #ffffff;
+            color: #111827;
             font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
             -webkit-font-smoothing: antialiased;
         }
@@ -21,7 +21,7 @@
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-        @media (max-width: 480px) { body { padding: 12px; } }
+        @media (max-width: 480px) { body { padding: 14px; } }
     </style>
 </head>
 <body>

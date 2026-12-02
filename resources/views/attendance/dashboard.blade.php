@@ -79,15 +79,36 @@
             @endif
         </section>
 
-        <nav class="attendance-action-dock attendance-action-dock--sticky" aria-label="Aksi presensi">
-            <a href="{{ route('attendance.clockIn.form') }}" class="attendance-action attendance-action--clock-in" @if($isAttendanceCooldownActive) data-attendance-cooldown data-attendance-cooldown-until="{{ $latestAttendanceEvent->occurred_at->copy()->addMinutes(15)->toIso8601String() }}" data-attendance-cooldown-message="{{ $cooldownMessage }}" @endif>
-                <span><strong>Clock In</strong><small>{{ $clockInEvents->isNotEmpty() ? 'Terakhir '.$clockInEvents->first()->local_occurred_at->format('H:i') : 'Catat jam masuk kerja' }}</small></span>
-                <span aria-hidden="true">›</span>
-            </a>
-            <a href="{{ route('attendance.clockOut.form') }}" class="attendance-action attendance-action--clock-out" @if($isAttendanceCooldownActive) data-attendance-cooldown data-attendance-cooldown-until="{{ $latestAttendanceEvent->occurred_at->copy()->addMinutes(15)->toIso8601String() }}" data-attendance-cooldown-message="{{ $cooldownMessage }}" @endif>
-                <span><strong>Clock Out</strong><small>{{ $clockOutEvents->isNotEmpty() ? 'Terakhir '.$clockOutEvents->first()->local_occurred_at->format('H:i') : 'Catat jam pulang kerja' }}</small></span>
-                <span aria-hidden="true">›</span>
-            </a>
+        @php
+            $actionState = $actionState ?? ['mode' => 'fallback', 'hint' => null, 'change_at' => null];
+            $isFallbackAction = $actionState['mode'] === 'fallback';
+            $cooldownAttrs = $isAttendanceCooldownActive && empty($actionState['reclock_out'])
+                ? 'data-attendance-cooldown data-attendance-cooldown-until="'.e($latestAttendanceEvent->occurred_at->copy()->addMinutes(15)->toIso8601String()).'" data-attendance-cooldown-message="'.e($cooldownMessage).'"'
+                : '';
+        @endphp
+        <nav class="attendance-action-dock attendance-action-dock--sticky @unless($isFallbackAction) attendance-action-dock--single @endunless" aria-label="Aksi presensi" @if($actionState['change_at']) data-attendance-change-at="{{ $actionState['change_at'] }}" @endif>
+            @if($isFallbackAction)
+                <a href="{{ route('attendance.clockIn.form') }}" class="attendance-action attendance-action--clock-in" {!! $cooldownAttrs !!}>
+                    <span><strong>Clock In</strong><small>{{ $clockInEvents->isNotEmpty() ? 'Terakhir '.$clockInEvents->first()->local_occurred_at->format('H:i') : 'Catat jam masuk kerja' }}</small></span>
+                    <span aria-hidden="true">›</span>
+                </a>
+                <a href="{{ route('attendance.clockOut.form') }}" class="attendance-action attendance-action--clock-out" {!! $cooldownAttrs !!}>
+                    <span><strong>Clock Out</strong><small>{{ $clockOutEvents->isNotEmpty() ? 'Terakhir '.$clockOutEvents->first()->local_occurred_at->format('H:i') : 'Catat jam pulang kerja' }}</small></span>
+                    <span aria-hidden="true">›</span>
+                </a>
+                @if($actionState['hint'])
+                    <p class="attendance-action-note">{{ $actionState['hint'] }}</p>
+                @endif
+            @elseif($actionState['enabled'])
+                <a href="{{ $actionState['action'] === 'clock_in' ? route('attendance.clockIn.form') : route('attendance.clockOut.form') }}" class="attendance-action attendance-action--{{ $actionState['action'] === 'clock_in' ? 'clock-in' : 'clock-out' }}" {!! $cooldownAttrs !!}>
+                    <span><strong>{{ $actionState['label'] }}</strong><small>{{ $actionState['action'] === 'clock_in' ? 'Catat jam masuk kerja' : 'Catat jam pulang kerja' }}</small></span>
+                    <span aria-hidden="true">›</span>
+                </a>
+            @else
+                <button type="button" class="attendance-action attendance-action--disabled" disabled aria-disabled="true">
+                    <span><strong>{{ $actionState['label'] }}</strong>@if($actionState['hint'])<small>{{ $actionState['hint'] }}</small>@endif</span>
+                </button>
+            @endif
         </nav>
     </div>
 
@@ -175,6 +196,9 @@
         .attendance-action--clock-in:hover, .attendance-action--clock-in:focus-visible { background:#25563f; }
         .attendance-action--clock-out { background:#914b4b; }
         .attendance-action--clock-out:hover, .attendance-action--clock-out:focus-visible { background:#783d3d; }
+        .attendance-action-dock--single { grid-template-columns:minmax(0,1fr); }
+        .attendance-action--disabled { width:100%; border:0; background:#cbd5e1; color:#475569; cursor:not-allowed; text-align:left; font:inherit; }
+        .attendance-action-note { grid-column:1 / -1; margin:0; font-size:.75rem; color:var(--text-muted); }
         .attendance-action strong, .attendance-action small { display:block; }
         .attendance-action small { margin-top:3px; opacity:.78; font-size:.75rem; }
         @media (max-width: 767px) {
@@ -193,6 +217,18 @@
     </style>
 
     <script>
+        // Muat ulang saat batas waktu tombol tercapai atau halaman dipulihkan dari cache (kembali dari formulir).
+        (() => {
+            const changeAt = document.querySelector('[data-attendance-change-at]')?.dataset.attendanceChangeAt;
+            if (changeAt) {
+                const wait = new Date(changeAt).getTime() - Date.now();
+                // setTimeout maksimum ~24 hari; di atas itu cukup diperiksa saat halaman dibuka lagi.
+                // wait > 0 mencegah loop muat ulang bila jam perangkat mendahului server.
+                if (wait > 0 && wait < 2147483647) setTimeout(() => location.reload(), wait + 1000);
+            }
+            window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+        })();
+
         document.querySelectorAll('[data-attendance-cooldown]').forEach((action) => {
             action.addEventListener('click', (event) => {
                 if (new Date(action.dataset.attendanceCooldownUntil).getTime() <= Date.now()) return;

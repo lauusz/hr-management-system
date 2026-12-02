@@ -119,22 +119,24 @@ if (($approvalCapacityLabel ?? null) === 'Approver') {
                     </div>
                 </div>
 
-                <div class="apv-card-date">
-                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-                    </svg>
-                    <span>{{ $lv->start_date->translatedFormat('l, j F Y') }}</span>
-                    @if($lv->end_date && $lv->end_date->ne($lv->start_date))
-                        <span class="apv-card-date-sep">-</span>
-                        <span>{{ $lv->end_date->translatedFormat('l, j F Y') }}</span>
+                <div class="apv-card-schedule">
+                    <div class="apv-card-date">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                        </svg>
+                        <span>{{ $lv->start_date->translatedFormat('l, j F Y') }}</span>
+                        @if($lv->end_date && $lv->end_date->ne($lv->start_date))
+                            <span class="apv-card-date-sep">-</span>
+                            <span>{{ $lv->end_date->translatedFormat('l, j F Y') }}</span>
+                        @endif
+                    </div>
+
+                    @if($lv->reason)
+                        <div class="apv-card-note">
+                            {{ Str::limit($lv->reason, 100) }}
+                        </div>
                     @endif
                 </div>
-
-                @if($lv->reason)
-                    <div class="apv-card-note">
-                        {{ Str::limit($lv->reason, 100) }}
-                    </div>
-                @endif
 
                 <div class="apv-card-footer">
                     <div class="apv-card-meta">
@@ -469,6 +471,124 @@ if (($approvalCapacityLabel ?? null) === 'Approver') {
             .apv-empty {
                 grid-column: 1 / -1;
             }
+        }
+
+        @media (max-width: 1023px) {
+            .apv-card {
+                padding: 14px;
+                border-radius: 14px;
+                border: 1px solid var(--border, #E5E7EB);
+                box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+                transition: transform 0.15s ease, border-color 0.2s, box-shadow 0.2s;
+            }
+            .apv-card:hover {
+                transform: none;
+            }
+            .apv-card:active {
+                transform: scale(0.99);
+            }
+            .apv-card-top {
+                margin-bottom: 10px;
+                gap: 6px;
+            }
+            .apv-type {
+                padding: 4px 10px;
+                border-radius: 8px;
+                font-size: 11.5px;
+                font-weight: 700;
+            }
+            .apv-badge {
+                padding: 4px 10px;
+                font-size: 11px;
+                max-width: 100%;
+                white-space: normal;
+                overflow-wrap: anywhere;
+            }
+            .apv-badge svg {
+                flex-shrink: 0;
+            }
+            .apv-card-employee {
+                margin-bottom: 10px;
+            }
+            .apv-avatar {
+                width: 38px;
+                height: 38px;
+                border-radius: 10px;
+                font-size: 0.9rem;
+            }
+            .apv-employee-name {
+                font-size: 0.9rem;
+                font-weight: 700;
+                line-height: 1.3;
+                white-space: normal;
+                overflow: visible;
+                overflow-wrap: anywhere;
+            }
+            .apv-employee-detail {
+                font-size: 12px;
+                white-space: normal;
+                overflow: visible;
+                overflow-wrap: anywhere;
+            }
+            .apv-card-schedule {
+                padding: 10px 12px;
+                background: var(--gray-100, #F8FAFC);
+                border: 1px solid #EEF2F6;
+                border-radius: 10px;
+            }
+            .apv-card-date {
+                margin-bottom: 0;
+                font-size: 13px;
+                font-weight: 700;
+                line-height: 1.35;
+            }
+            .apv-card-note {
+                margin: 8px 0 0;
+                padding-top: 8px;
+                border-top: 1px solid #E5E7EB;
+                font-size: 12px;
+                color: var(--text-secondary, #374151);
+                line-height: 1.45;
+                overflow-wrap: anywhere;
+            }
+            .apv-card-footer {
+                margin-top: 10px;
+                padding-top: 10px;
+                border-top: 1px solid var(--border-light, #F3F4F6);
+                gap: 10px;
+            }
+            .apv-card-meta {
+                min-width: 0;
+                font-size: 11.5px;
+                line-height: 1.35;
+            }
+            .apv-card-action {
+                min-height: 38px;
+                padding: 7px 12px;
+                border: 1.5px solid rgba(20, 93, 160, 0.25);
+                border-radius: 10px;
+                background: rgba(20, 93, 160, 0.04);
+                font-size: 12.5px;
+                font-weight: 700;
+                gap: 5px;
+            }
+            .apv-empty {
+                padding: 36px 20px;
+                border-radius: 14px;
+                border-color: var(--border, #E5E7EB);
+            }
+        }
+
+        @media (max-width: 640px) {
+            .section-title { font-size: 0.95rem; }
+            .section-subtitle { font-size: 0.75rem; }
+            .apv-alert { padding: 10px 12px; font-size: 12.5px; margin-bottom: 12px; }
+            .apv-pagination { margin-top: 16px; }
+        }
+
+        @media (max-width: 360px) {
+            .apv-card-footer { flex-wrap: wrap; }
+            .apv-card-action { margin-left: auto; }
         }
     </style>
 </x-app>

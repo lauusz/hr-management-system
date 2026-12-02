@@ -158,5 +158,11 @@ return [
     App\Providers\AppServiceProvider::class,
 ],
 
+/*
+| ID akun (users.id) yang memutuskan final izin/cuti dalam satu tahap bila ia approver tahap awal efektif pemohon
+| (RIDA CHOLIDHATUS SYAKDIA; lokal = 34). Verifikasi ID produksi; 0 = nonaktif.
+*/
+'leave_single_stage_approver_id' => (int) env('LEAVE_SINGLE_STAGE_APPROVER_ID', 34),
+
 
 ];

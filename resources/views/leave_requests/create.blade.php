@@ -916,6 +916,10 @@
         .lrc-duration.is-error { color: #B91C1C; background: #FEF2F2; border-color: #FECACA; }
         .lrc-duration__main { display:flex; align-items:center; gap:8px; }
         .lrc-duration__details { color: var(--text-secondary); font-size:.75rem; font-weight:500; line-height:1.5; }
+        .lrc-duration__table { align-self:stretch; width:100%; border-collapse:collapse; table-layout:fixed; color: var(--text-secondary); font-size:.75rem; font-weight:500; }
+        .lrc-duration__table th { font-weight:600; text-align:left; padding:0 0 4px; }
+        .lrc-duration__table td { padding:4px 0; border-top:1px solid rgba(0,0,0,.06); }
+        .lrc-duration__table th:last-child, .lrc-duration__table td:last-child { text-align:right; font-variant-numeric:tabular-nums; }
         .lrc-duration__holidays { color: var(--primary-dark); font-size:.75rem; font-weight:600; line-height:1.5; }
         .lrc-duration__shortage { color:#B91C1C; font-size:.75rem; font-weight:700; }
         .balance-modal-content p { margin:0; color:#374151; }
@@ -1590,9 +1594,16 @@
                             <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
                             <strong>Cuti digunakan: ${formatDays(data.days)} hari</strong>
                         </div>
-                        <div class="lrc-duration__details">
-                            Hari biasa ${formatDays(breakdown.weekday_days)} · Sabtu ${formatDays(breakdown.saturday_days)} · Libur kantor ${formatDays(breakdown.holiday_days)}
-                        </div>
+                        <table class="lrc-duration__table">
+                            <thead>
+                                <tr><th scope="col">Jenis hari</th><th scope="col">Jumlah hari</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>Hari biasa</td><td>${formatDays(breakdown.weekday_days)}</td></tr>
+                                <tr><td>Sabtu</td><td>${formatDays(breakdown.saturday_days)}</td></tr>
+                                <tr><td>Libur kantor</td><td>${formatDays(breakdown.holiday_days)}</td></tr>
+                            </tbody>
+                        </table>
                         ${holidayText ? `<div class="lrc-duration__holidays">Tidak dipotong:<br>${holidayText}</div>` : ''}
                         <div class="lrc-duration__details">Saldo tersedia: ${formatDays(data.leave_balance)} hari</div>
                         ${data.exceeds_balance ? `<div class="lrc-duration__shortage">Kekurangan ${formatDays(data.shortage)} hari. Periode perlu diubah.</div>` : ''}

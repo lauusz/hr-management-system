@@ -1,94 +1,65 @@
 {{--
-    Filter rentang tanggal Riwayat Absensi (pola UI mengikuti filter /leave-requests).
-    @param string $date_start  Y-m-d
-    @param string $date_end    Y-m-d
-    @param bool   $isFilterActive
+    Filter Riwayat Absensi (pola UI konsisten dengan /overtime-requests).
+    Periode Cut-off: Bulan + Tahun = bulan akhir periode 26–25. Rentang Tanggal: Tanggal Awal/Akhir inklusif.
 --}}
-@php
-    $today = now();
-    $periodLabel = \Carbon\Carbon::parse($date_start)->translatedFormat('j M Y')
-        .($date_start !== $date_end ? ' – '.\Carbon\Carbon::parse($date_end)->translatedFormat('j M Y') : '');
-    $quickRanges = [
-        '7 Hari Terakhir' => [$today->copy()->subDays(6)->toDateString(), $today->toDateString()],
-        'Bulan Ini' => [$today->copy()->startOfMonth()->toDateString(), $today->toDateString()],
-        'Bulan Lalu' => [
-            $today->copy()->subMonthNoOverflow()->startOfMonth()->toDateString(),
-            $today->copy()->subMonthNoOverflow()->endOfMonth()->toDateString(),
-        ],
-    ];
-@endphp
+@php $isManual = $filter['mode'] === 'manual'; @endphp
 
-<div class="lr-filter">
-    <form method="GET" action="{{ route('attendance.history') }}" id="attendanceHistoryFilterForm">
-        <div class="lr-filter-header ah-filter-header">
-            <div class="ah-period" aria-live="polite">
-                <span class="ah-period-label">Periode ditampilkan</span>
-                <span class="ah-period-value">{{ $periodLabel }}</span>
-            </div>
-            <div class="ah-filter-buttons">
-                <button type="button"
-                    class="lr-btn-toggle-filter {{ $isFilterActive ? 'active' : '' }}"
-                    id="attendanceHistoryFilterToggle"
-                    aria-controls="attendanceHistoryFilterPanel"
-                    aria-expanded="{{ $isFilterActive ? 'true' : 'false' }}">
-                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
-                    </svg>
-                    Filter
-                    @if($isFilterActive)
-                        <span class="lr-filter-badge">1</span>
-                    @endif
-                </button>
-                @if($isFilterActive)
-                    <a href="{{ route('attendance.history') }}" class="lr-btn-reset" aria-label="Reset filter ke bulan ini">
-                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-                        </svg>
-                        Reset
-                    </a>
-                @endif
-            </div>
-        </div>
+<form method="GET" action="{{ route('attendance.history') }}" class="ah-filter-card" id="attendanceHistoryFilterForm">
+    <input type="hidden" name="date_mode" id="ah_date_mode" value="{{ $isManual ? 'manual' : 'period' }}">
 
-        <div id="attendanceHistoryFilterPanel" class="lr-filter-panel" style="{{ $isFilterActive ? '' : 'display: none;' }}">
-            <div class="lr-filter-body">
-                <div class="lr-filter-group">
-                    <label for="attendance_date_range" class="lr-filter-label">Tanggal Absensi</label>
-                    <input type="text"
-                        id="attendance_date_range"
-                        value="{{ $date_start }} sampai {{ $date_end }}"
-                        data-date-start="{{ $date_start }}"
-                        data-date-end="{{ $date_end }}"
-                        data-max-date="{{ $today->toDateString() }}"
-                        placeholder="Pilih rentang tanggal"
-                        class="lr-filter-input"
-                        autocomplete="off"
-                        readonly>
-                    <input type="hidden" name="date_start" id="attendance_date_start" value="{{ $date_start }}">
-                    <input type="hidden" name="date_end" id="attendance_date_end" value="{{ $date_end }}">
-                </div>
+    <div class="ah-mode-switch" role="group" aria-label="Mode filter tanggal">
+        <button type="button"
+            class="ah-mode-btn {{ ! $isManual ? 'is-active' : '' }}"
+            data-ah-switch="period"
+            aria-pressed="{{ ! $isManual ? 'true' : 'false' }}">
+            Periode (26–25)
+        </button>
+        <button type="button"
+            class="ah-mode-btn {{ $isManual ? 'is-active' : '' }}"
+            data-ah-switch="manual"
+            aria-pressed="{{ $isManual ? 'true' : 'false' }}">
+            Rentang Tanggal
+        </button>
+    </div>
 
-                <div class="lr-filter-actions">
-                    <button type="submit" class="lr-btn-filter">
-                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21 21-4.35-4.35m2.35-5.65a8 8 0 11-16 0 8 8 0 0116 0z"/>
-                        </svg>
-                        Cari
-                    </button>
-                </div>
-            </div>
-
-            <div class="ah-quick" role="group" aria-label="Pilihan cepat periode">
-                <span class="ah-quick-label">Pilihan cepat:</span>
-                @foreach($quickRanges as $quickLabel => [$quickStart, $quickEnd])
-                    @php $isQuickActive = $quickStart === $date_start && $quickEnd === $date_end; @endphp
-                    <a href="{{ route('attendance.history', ['date_start' => $quickStart, 'date_end' => $quickEnd]) }}"
-                        class="ah-quick-chip {{ $isQuickActive ? 'is-active' : '' }}"
-                        @if($isQuickActive) aria-current="true" @endif>
-                        {{ $quickLabel }}
-                    </a>
+    <div class="ah-filter-fields" data-ah-mode="period" @if($isManual) hidden @endif>
+        <div class="ah-field">
+            <label for="ah_period_month">Bulan</label>
+            <select name="period_month" id="ah_period_month" class="ah-input" @disabled($isManual)>
+                @foreach($monthOptions as $value => $label)
+                    <option value="{{ $value }}" @selected($value === (int) $filter['month'])>{{ $label }}</option>
                 @endforeach
-            </div>
+            </select>
         </div>
-    </form>
-</div>
+        <div class="ah-field">
+            <label for="ah_period_year">Tahun</label>
+            <select name="period_year" id="ah_period_year" class="ah-input" @disabled($isManual)>
+                @foreach($yearOptions as $year)
+                    <option value="{{ $year }}" @selected($year === (int) $filter['year'])>{{ $year }}</option>
+                @endforeach
+            </select>
+        </div>
+    </div>
+
+    <div class="ah-filter-fields" data-ah-mode="manual" @unless($isManual) hidden @endunless>
+        <div class="ah-field">
+            <label for="ah_start_date">Dari Tanggal</label>
+            <input type="date" name="start_date" id="ah_start_date" value="{{ $startDate }}" class="ah-input" @disabled(! $isManual)>
+        </div>
+        <div class="ah-field">
+            <label for="ah_end_date">Sampai Tanggal</label>
+            <input type="date" name="end_date" id="ah_end_date" value="{{ $endDate }}" class="ah-input" @disabled(! $isManual)>
+        </div>
+    </div>
+
+    <button type="submit" class="ah-btn-filter">Terapkan</button>
+</form>
+
+@if($filter['error'] !== null)
+    <div class="ah-alert ah-alert--error" role="alert">
+        <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        <span>{{ $filter['error'] }}</span>
+    </div>
+@endif

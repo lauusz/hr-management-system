@@ -8,173 +8,334 @@
             </div>
             <div>
                 <h1 class="section-title">Riwayat Lembur</h1>
-                <p class="section-subtitle">Pantau status pengajuan lembur Anda</p>
+                <p class="section-subtitle">Pantau rekap dan status pengajuan lembur Anda</p>
             </div>
         </div>
     </x-slot>
 
-    @if (session('success'))
-        <div class="ot-alert ot-alert--success">
-            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-            </svg>
-            {{ session('success') }}
-        </div>
-    @endif
-    @if (session('error'))
-        <div class="ot-alert ot-alert--error">
-            {{ session('error') }}
-        </div>
-    @endif
+    @php
+        // Format sama dengan Master Lembur: jam + menit tanpa pembulatan, 0 jam bila kosong.
+        $formatRecap = fn (int $m) => intdiv($m, 60) > 0
+            ? intdiv($m, 60).' jam'.($m % 60 ? ' '.($m % 60).' menit' : '')
+            : ($m ? $m.' menit' : '0 jam');
+        $isManual = $filter['mode'] === 'manual';
+    @endphp
 
-    <div class="ot-cta-bar">
-        <a href="{{ route('overtime-requests.create') }}" class="ot-btn-primary">
-            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
-            </svg>
-            Ajukan Lembur
-        </a>
-    </div>
-
-    <div class="ot-stats">
-        <div class="ot-stat">
-            <div class="ot-stat-value">{{ $overtimes->total() }}</div>
-            <div class="ot-stat-label">Total</div>
-        </div>
-        <div class="ot-stat-divider"></div>
-        <div class="ot-stat">
-            <div class="ot-stat-value ot-stat-value--success">
-                {{ $overtimes->whereIn('status', [\App\Models\OvertimeRequest::STATUS_APPROVED_SUPERVISOR, \App\Models\OvertimeRequest::STATUS_APPROVED_HRD])->count() }}
+    <div class="ot-page">
+        @if (session('success'))
+            <div class="ot-alert ot-alert--success" role="status">
+                <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                <span>{{ session('success') }}</span>
             </div>
-            <div class="ot-stat-label">Disetujui</div>
-        </div>
-        <div class="ot-stat-divider"></div>
-        <div class="ot-stat">
-            <div class="ot-stat-value ot-stat-value--warning">
-                {{ $overtimes->where('status', \App\Models\OvertimeRequest::STATUS_PENDING_SUPERVISOR)->count() }}
+        @endif
+
+        @if (session('error'))
+            <div class="ot-alert ot-alert--error" role="alert">
+                <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+                </svg>
+                <span>{{ session('error') }}</span>
             </div>
-            <div class="ot-stat-label">Menunggu</div>
-        </div>
-        <div class="ot-stat-divider"></div>
-        <div class="ot-stat">
-            <div class="ot-stat-value ot-stat-value--error">
-                {{ $overtimes->where('status', \App\Models\OvertimeRequest::STATUS_REJECTED)->count() }}
+        @endif
+
+        {{-- Top Action Bar --}}
+        <div class="ot-top-bar">
+            <div class="ot-period-pill">
+                <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                </svg>
+                @if($filter['error'] === null)
+                    <span>{{ $filter['start']->translatedFormat('d M Y') }} – {{ $filter['end']->translatedFormat('d M Y') }} <span class="ot-tz">(WIB)</span></span>
+                @else
+                    <span>Filter tanggal belum valid</span>
+                @endif
             </div>
-            <div class="ot-stat-label">Ditolak</div>
+
+            <a href="{{ route('overtime-requests.create') }}" class="ot-btn-primary">
+                <svg width="17" height="17" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4"/>
+                </svg>
+                <span>Ajukan Lembur</span>
+            </a>
         </div>
-    </div>
 
-    <div class="ot-list">
-        @forelse($overtimes as $overtime)
-            @php
-                $st = $overtime->status;
-                $badgeClass = 'ot-badge--gray';
-                $statusLabel = $overtime->status_label;
-                $statusIcon = '';
+        {{-- Filter Periode / Rentang Tanggal --}}
+        {{-- Form GET tanpa parameter page: mengganti filter selalu kembali ke halaman 1. --}}
+        <form method="GET" action="{{ route('overtime-requests.index') }}" class="ot-filter-card" id="otFilter">
+            <input type="hidden" name="date_mode" id="ot_date_mode" value="{{ $isManual ? 'manual' : 'period' }}">
 
-                if (in_array($st, [\App\Models\OvertimeRequest::STATUS_APPROVED_SUPERVISOR, \App\Models\OvertimeRequest::STATUS_APPROVED_HRD])) {
-                    $badgeClass = 'ot-badge--success';
-                    $statusIcon = '<svg width="12" height="12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>';
-                } elseif ($st === \App\Models\OvertimeRequest::STATUS_REJECTED) {
-                    $badgeClass = 'ot-badge--error';
-                    $statusIcon = '<svg width="12" height="12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>';
-                } elseif ($st === \App\Models\OvertimeRequest::STATUS_PENDING_SUPERVISOR) {
-                    $badgeClass = 'ot-badge--warning';
-                    $statusIcon = '<svg width="12" height="12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>';
-                } elseif ($st === \App\Models\OvertimeRequest::STATUS_CANCELLED) {
-                    $badgeClass = 'ot-badge--gray';
-                    $statusIcon = '<svg width="12" height="12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>';
-                }
-            @endphp
+            <div class="ot-mode-switch" role="group" aria-label="Mode filter tanggal">
+                <button type="button"
+                    class="ot-mode-btn {{ ! $isManual ? 'is-active' : '' }}"
+                    data-ot-switch="period"
+                    aria-pressed="{{ ! $isManual ? 'true' : 'false' }}">
+                    Periode (26–25)
+                </button>
+                <button type="button"
+                    class="ot-mode-btn {{ $isManual ? 'is-active' : '' }}"
+                    data-ot-switch="manual"
+                    aria-pressed="{{ $isManual ? 'true' : 'false' }}">
+                    Rentang Tanggal
+                </button>
+            </div>
 
-            <div class="ot-card">
-                <a href="{{ route('overtime-requests.show', $overtime) }}" class="ot-card-main" aria-label="Lihat detail pengajuan lembur {{ $overtime->overtime_date->format('d-m-Y') }}">
-                <div class="ot-card-top">
-                    <div class="ot-card-meta-left">
-                        <span class="ot-type">
-                            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                            </svg>
-                            Lembur
-                        </span>
-                        <span class="ot-badge {{ $badgeClass }}">
-                            {!! $statusIcon !!}
-                            {{ $statusLabel }}
-                        </span>
+            <div class="ot-filter-fields" data-ot-mode="period" @if($isManual) hidden @endif>
+                <div class="ot-field">
+                    <label for="ot_period_month">Bulan</label>
+                    <select name="period_month" id="ot_period_month" class="ot-input" @disabled($isManual)>
+                        @foreach($monthOptions as $value => $label)
+                            <option value="{{ $value }}" @selected($value === (int) $filter['month'])>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="ot-field">
+                    <label for="ot_period_year">Tahun</label>
+                    <select name="period_year" id="ot_period_year" class="ot-input" @disabled($isManual)>
+                        @foreach($yearOptions as $year)
+                            <option value="{{ $year }}" @selected($year === (int) $filter['year'])>{{ $year }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+
+            <div class="ot-filter-fields" data-ot-mode="manual" @unless($isManual) hidden @endunless>
+                <div class="ot-field">
+                    <label for="ot_start_date">Dari Tanggal</label>
+                    <input type="date" name="start_date" id="ot_start_date" value="{{ $startDate }}" class="ot-input" @disabled(! $isManual)>
+                </div>
+                <div class="ot-field">
+                    <label for="ot_end_date">Sampai Tanggal</label>
+                    <input type="date" name="end_date" id="ot_end_date" value="{{ $endDate }}" class="ot-input" @disabled(! $isManual)>
+                </div>
+            </div>
+
+            <button type="submit" class="ot-btn-filter">Terapkan</button>
+        </form>
+
+        {{-- Ringkasan Lembur Disetujui --}}
+        @if($filter['error'] !== null)
+            <div class="ot-alert ot-alert--error" role="alert">
+                <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                <span>{{ $filter['error'] }}</span>
+            </div>
+        @else
+            <section class="ot-summary" aria-label="Ringkasan Lembur Disetujui">
+                <div class="ot-summary-head">
+                    <span class="ot-summary-title">Ringkasan Lembur Disetujui</span>
+                    <span class="ot-summary-sub">{{ $filter['start']->translatedFormat('d M Y') }} – {{ $filter['end']->translatedFormat('d M Y') }}</span>
+                </div>
+                <div class="ot-summary-grid">
+                    <div class="ot-summary-item ot-summary-item--total">
+                        <span class="ot-summary-label">Total Disetujui</span>
+                        <strong class="ot-summary-value ot-summary-value--total">{{ $formatRecap($approvedSummary['total']) }}</strong>
+                    </div>
+                    <div class="ot-summary-item">
+                        <span class="ot-summary-label">Senin – Sabtu</span>
+                        <strong class="ot-summary-value">{{ $formatRecap($approvedSummary['weekdays']) }}</strong>
+                    </div>
+                    <div class="ot-summary-item">
+                        <span class="ot-summary-label">Minggu</span>
+                        <strong class="ot-summary-value">{{ $formatRecap($approvedSummary['sunday']) }}</strong>
                     </div>
                 </div>
+            </section>
+        @endif
 
-                <div class="ot-card-date">
-                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-                    </svg>
-                    <span>{{ $overtime->overtime_date->translatedFormat('l, j F Y') }}</span>
-                </div>
+        {{-- Daftar Pengajuan --}}
+        <section class="ot-section" aria-label="Daftar Pengajuan Lembur">
+            <div class="ot-section-head">
+                <h2 class="ot-section-heading">Daftar Pengajuan</h2>
+                <span class="ot-count-pill">{{ $overtimes->total() }} data</span>
+            </div>
 
-                <div class="ot-card-time">
-                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                    </svg>
-                    <span>{{ $overtime->start_time->format('H:i') }} - {{ $overtime->end_time->format('H:i') }} {{ $overtime->zone_label }}</span>
-                </div>
-
-                @if((int) ($overtime->break_minutes ?? 0) > 0)
-                    <div class="ot-card-break">Istirahat: {{ $overtime->break_human }}</div>
-                @endif
-
-                @if($overtime->description)
-                    <div class="ot-card-note">
-                        {{ Str::limit($overtime->description, 100) }}
-                    </div>
-                @endif
-
-                @include('overtime_requests._approval_status', ['overtime' => $overtime, 'compact' => true, 'showTitle' => false, 'class' => 'ot-approval-summary'])
-                </a>
-
-                <div class="ot-card-footer">
-                    <div class="ot-card-meta">
-                        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            @if($overtimes->isEmpty())
+                <div class="ot-empty">
+                    <div class="ot-empty-icon" aria-hidden="true">
+                        <svg width="28" height="28" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
                         </svg>
-                        <span>Diajukan {{ $overtime->created_at->diffForHumans() }}</span>
                     </div>
-                    <a href="{{ route('overtime-requests.show', $overtime) }}" class="ot-detail-link">Lihat detail</a>
+                    <h3 class="ot-empty-title">Belum ada pengajuan lembur</h3>
+                    <p class="ot-empty-desc">Tidak ada pengajuan pada periode ini. Tekan tombol "Ajukan Lembur" untuk membuat pengajuan baru.</p>
                 </div>
-            </div>
-        @empty
-            <div class="ot-empty">
-                <div class="ot-empty-icon">
-                    <svg width="40" height="40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                    </svg>
+            @else
+                <div class="ot-list">
+                    @foreach($overtimes as $overtime)
+                        @php
+                            $st = $overtime->status;
+                            $badgeClass = 'ot-status--gray';
+                            if (in_array($st, [\App\Models\OvertimeRequest::STATUS_APPROVED_SUPERVISOR, \App\Models\OvertimeRequest::STATUS_APPROVED_HRD])) {
+                                $badgeClass = 'ot-status--success';
+                            } elseif ($st === \App\Models\OvertimeRequest::STATUS_REJECTED) {
+                                $badgeClass = 'ot-status--error';
+                            } elseif ($st === \App\Models\OvertimeRequest::STATUS_PENDING_SUPERVISOR) {
+                                $badgeClass = 'ot-status--warning';
+                            }
+                        @endphp
+
+                        <a href="{{ route('overtime-requests.show', $overtime) }}"
+                           class="ot-row"
+                           aria-label="Lihat detail lembur {{ $overtime->overtime_date->translatedFormat('j F Y') }}">
+                            <div class="ot-date-chip" aria-hidden="true">
+                                <span class="ot-date-day">{{ $overtime->overtime_date->format('d') }}</span>
+                                <span class="ot-date-month">{{ $overtime->overtime_date->translatedFormat('M') }}</span>
+                            </div>
+
+                            <div class="ot-row-body">
+                                <div class="ot-row-top">
+                                    <div class="ot-row-date">
+                                        {{ $overtime->overtime_date->translatedFormat('l, j F Y') }}
+                                    </div>
+                                    <span class="ot-status {{ $badgeClass }}">
+                                        <span class="ot-status-dot" aria-hidden="true"></span>
+                                        {{ $overtime->status_label }}
+                                    </span>
+                                </div>
+
+                                <div class="ot-time-strip">
+                                    <span class="ot-time-range">
+                                        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                        </svg>
+                                        {{ $overtime->start_time->format('H:i') }} – {{ $overtime->end_time->format('H:i') }} {{ $overtime->zone_label }}
+                                    </span>
+                                    <span class="ot-duration-chip">{{ $overtime->duration_human }}</span>
+                                    @if((int) ($overtime->break_minutes ?? 0) > 0)
+                                        <span class="ot-break-tag">Istirahat {{ $overtime->break_human }}</span>
+                                    @endif
+                                </div>
+
+                                @if($overtime->description)
+                                    <p class="ot-row-note">{{ Str::limit($overtime->description, 120) }}</p>
+                                @endif
+
+                                <div class="ot-row-meta">
+                                    @include('overtime_requests._approval_status', [
+                                        'overtime' => $overtime,
+                                        'compact' => true,
+                                        'showTitle' => false,
+                                        'class' => 'ot-approval-inline',
+                                    ])
+                                    <span class="ot-submitted">Diajukan {{ $overtime->created_at->diffForHumans() }}</span>
+                                </div>
+                            </div>
+
+                            <div class="ot-row-chevron" aria-hidden="true">
+                                <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                                </svg>
+                            </div>
+                        </a>
+                    @endforeach
                 </div>
-                <h3 class="ot-empty-title">Belum Ada Pengajuan Lembur</h3>
-                <p class="ot-empty-desc">Ajukan lembur baru dengan menekan tombol "Ajukan Lembur" di atas.</p>
+            @endif
+        </section>
+
+        @if($overtimes->hasPages())
+            <div class="ot-pagination">
+                <x-pagination :items="$overtimes" />
             </div>
-        @endforelse
+        @endif
     </div>
 
-    @if($overtimes->hasPages())
-    <div class="ot-pagination">
-        <x-pagination :items="$overtimes" />
-    </div>
-    @endif
+    <script>
+        (() => {
+            const form = document.getElementById('otFilter');
+            const modeInput = document.getElementById('ot_date_mode');
+            if (!form || !modeInput) return;
+
+            const buttons = form.querySelectorAll('[data-ot-switch]');
+            const groups = form.querySelectorAll('[data-ot-mode]');
+
+            const syncMode = (mode) => {
+                modeInput.value = mode;
+                buttons.forEach((btn) => {
+                    const active = btn.dataset.otSwitch === mode;
+                    btn.classList.toggle('is-active', active);
+                    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+                });
+                groups.forEach((group) => {
+                    const active = group.dataset.otMode === mode;
+                    group.hidden = !active;
+                    group.querySelectorAll('select, input').forEach((el) => {
+                        el.disabled = !active;
+                    });
+                });
+            };
+
+            buttons.forEach((btn) => {
+                btn.addEventListener('click', () => syncMode(btn.dataset.otSwitch));
+            });
+        })();
+    </script>
 
     <style>
-        .ot-alert {
+        /* Header slot */
+        .section-header-inline {
             display: flex;
             align-items: center;
             gap: 10px;
-            padding: 12px 16px;
-            border-radius: 12px;
-            margin-bottom: 20px;
-            font-size: 13px;
+        }
+        .section-icon {
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .icon-navy {
+            background: rgba(10, 61, 98, 0.08);
+            color: var(--primary-dark);
+        }
+        .section-title {
+            margin: 0;
+            font-size: 1rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            letter-spacing: -0.01em;
+            line-height: 1.25;
+        }
+        .section-subtitle {
+            margin: 2px 0 0;
+            font-size: 0.8125rem;
+            color: var(--text-muted);
             font-weight: 500;
+            line-height: 1.3;
+        }
+
+        /* Page layout */
+        .ot-page {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            max-width: 980px;
+        }
+
+        /* Alerts */
+        .ot-alert {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 12px 14px;
+            border-radius: 12px;
+            font-size: 0.8125rem;
+            font-weight: 500;
+            line-height: 1.45;
+        }
+        .ot-alert svg {
+            flex-shrink: 0;
+            margin-top: 1px;
         }
         .ot-alert--success {
             background: rgba(34, 197, 94, 0.08);
             border: 1px solid rgba(34, 197, 94, 0.25);
-            color: #16a34a;
+            color: #15803d;
         }
         .ot-alert--error {
             background: rgba(239, 68, 68, 0.08);
@@ -182,435 +343,568 @@
             color: #b91c1c;
         }
 
-        .section-header-inline {
+        /* Top Action Bar */
+        .ot-top-bar {
             display: flex;
-            align-items: center;
+            flex-direction: column;
             gap: 10px;
         }
-        .section-icon {
-            width: 32px;
-            height: 32px;
-            border-radius: 8px;
-            display: flex;
+        .ot-period-pill {
+            display: inline-flex;
             align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-        }
-        .section-icon svg {
-            width: 16px;
-            height: 16px;
-        }
-        .section-title {
-            margin: 0;
-            font-size: 1rem;
-            font-weight: 800;
-            color: var(--text-primary);
-            letter-spacing: -0.01em;
-            line-height: 1.25;
-        }
-        .section-subtitle {
-            margin: 0;
+            gap: 7px;
             font-size: 0.8125rem;
+            font-weight: 600;
+            color: var(--primary-dark);
+            background: rgba(10, 61, 98, 0.06);
+            padding: 7px 12px;
+            border-radius: 9999px;
+            width: fit-content;
+            max-width: 100%;
+        }
+        .ot-period-pill svg {
+            flex-shrink: 0;
+            color: var(--primary);
+        }
+        .ot-tz {
             color: var(--text-muted);
             font-weight: 500;
-            line-height: 1.35;
-        }
-        .icon-navy  { background: rgba(10, 61, 98, 0.08);  color: var(--primary-dark); }
-
-        .ot-cta-bar {
-            display: flex;
-            justify-content: flex-start;
-            margin-bottom: 16px;
         }
         .ot-btn-primary {
             display: inline-flex;
             align-items: center;
             justify-content: center;
             gap: 8px;
+            min-height: 44px;
             padding: 10px 18px;
             background: linear-gradient(135deg, var(--primary-dark), var(--primary));
             color: #fff;
             border-radius: 12px;
-            font-size: 13px;
+            font-size: 0.875rem;
             font-weight: 600;
             text-decoration: none;
-            transition: all 0.2s ease;
             white-space: nowrap;
-            box-shadow: 0 4px 12px rgba(10, 61, 98, 0.22);
-            flex-shrink: 0;
+            box-shadow: 0 4px 12px rgba(10, 61, 98, 0.2);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
         }
         .ot-btn-primary:hover {
-            box-shadow: 0 6px 20px rgba(10, 61, 98, 0.32);
             transform: translateY(-1px);
-        }
-        .ot-btn-primary svg {
-            flex-shrink: 0;
+            box-shadow: 0 6px 16px rgba(10, 61, 98, 0.28);
         }
 
-        .ot-stats {
-            display: flex;
-            align-items: center;
-            gap: 1px;
-            background: var(--border-light);
-            border-radius: 16px;
-            overflow: hidden;
-            margin-bottom: 16px;
-            border: 1px solid var(--border-light);
-        }
-        .ot-stat {
-            flex: 1;
-            background: var(--white);
-            padding: 10px 4px;
-            text-align: center;
+        /* Filter Card */
+        .ot-filter-card {
             display: flex;
             flex-direction: column;
-            align-items: center;
-            gap: 3px;
+            gap: 12px;
+            background: var(--white);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 14px;
+        }
+        .ot-mode-switch {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 4px;
+            background: var(--gray-50);
+            padding: 4px;
+            border-radius: 10px;
+            border: 1px solid var(--border-light);
+        }
+        .ot-mode-btn {
+            border: 0;
+            background: transparent;
+            color: var(--text-muted);
+            font-family: inherit;
+            font-size: 0.8125rem;
+            font-weight: 600;
+            padding: 8px 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+            white-space: nowrap;
+        }
+        .ot-mode-btn.is-active {
+            background: var(--white);
+            color: var(--primary-dark);
+            box-shadow: 0 1px 3px rgba(10, 61, 98, 0.1);
+        }
+        .ot-filter-fields {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        .ot-filter-fields[hidden] {
+            display: none;
+        }
+        .ot-field {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
             min-width: 0;
         }
-        .ot-stat-value {
+        .ot-field label {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+        .ot-input {
+            width: 100%;
+            min-height: 40px;
+            padding: 8px 10px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            background: var(--white);
+            color: var(--text-primary);
+            font-family: inherit;
+            font-size: 0.875rem;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .ot-input:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(20, 93, 160, 0.12);
+        }
+        .ot-btn-filter {
+            min-height: 40px;
+            padding: 9px 18px;
+            border: 0;
+            border-radius: 10px;
+            background: var(--primary);
+            color: #fff;
+            font-family: inherit;
+            font-size: 0.875rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s ease;
+            white-space: nowrap;
+        }
+        .ot-btn-filter:hover {
+            background: var(--primary-dark);
+        }
+
+        /* Summary Card */
+        .ot-summary {
+            background: var(--white);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            overflow: hidden;
+        }
+        .ot-summary-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+            padding: 11px 16px;
+            background: var(--gray-100);
+            border-bottom: 1px solid var(--border-light);
+        }
+        .ot-summary-title {
+            font-size: 0.8125rem;
+            font-weight: 700;
+            color: var(--primary-dark);
+        }
+        .ot-summary-sub {
+            font-size: 0.75rem;
+            font-weight: 500;
+            color: var(--text-muted);
+        }
+        .ot-summary-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+        }
+        .ot-summary-item {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            padding: 14px 16px;
+            border-top: 1px solid var(--border-light);
+        }
+        .ot-summary-item:nth-child(2) {
+            border-right: 1px solid var(--border-light);
+        }
+        .ot-summary-item--total {
+            grid-column: 1 / -1;
+            flex-direction: row;
+            align-items: center;
+            justify-content: space-between;
+            border-top: 0;
+            background: rgba(34, 197, 94, 0.05);
+            padding: 14px 16px;
+        }
+        .ot-summary-label {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+        .ot-summary-value {
             font-size: 1.0625rem;
             font-weight: 700;
             color: var(--text-primary);
-            line-height: 1;
+            line-height: 1.25;
         }
-        .ot-stat-value--success { color: var(--success); }
-        .ot-stat-value--warning { color: var(--warning); }
-        .ot-stat-value--error   { color: var(--error); }
-        .ot-stat-label {
-            font-size: 0.5625rem;
-            font-weight: 600;
-            color: var(--text-muted);
-            text-transform: uppercase;
-            letter-spacing: 0.02em;
-            line-height: 1.2;
-        }
-        .ot-stat-divider {
-            display: none;
+        .ot-summary-value--total {
+            font-size: 1.25rem;
+            color: #15803d;
         }
 
+        /* List Section */
+        .ot-section {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .ot-section-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 0 2px;
+        }
+        .ot-section-heading {
+            margin: 0;
+            font-size: 0.9375rem;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+        .ot-count-pill {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            background: var(--white);
+            border: 1px solid var(--border);
+            padding: 3px 10px;
+            border-radius: 9999px;
+        }
+
+        /* List Items (Mobile-first cards) */
         .ot-list {
             display: flex;
             flex-direction: column;
             gap: 10px;
         }
-        .ot-card {
-            display: block;
-            background: var(--white);
-            border-radius: 16px;
-            border: 1px solid var(--border-light);
-            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-            transition: all 0.2s ease;
-        }
-        .ot-card:hover {
-            border-color: rgba(20, 93, 160, 0.35);
-            box-shadow: 0 4px 12px rgba(20, 93, 160, 0.08);
-            transform: translateY(-2px);
-        }
-        .ot-card-main {
-            display: block;
-            padding: 16px;
-            color: inherit;
-            text-decoration: none;
-        }
-        .ot-card-main:focus-visible {
-            outline: 3px solid rgba(20, 93, 160, 0.35);
-            outline-offset: 2px;
-            border-radius: 16px;
-        }
-        .ot-card-top {
+        .ot-row {
             display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            background: var(--white);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 14px;
+            text-decoration: none;
+            color: inherit;
+            transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+        }
+        .ot-row:hover {
+            border-color: rgba(20, 93, 160, 0.35);
+            box-shadow: 0 4px 12px rgba(10, 61, 98, 0.06);
+        }
+        .ot-row:focus-visible {
+            outline: 3px solid rgba(20, 93, 160, 0.3);
+            outline-offset: 2px;
+        }
+
+        .ot-date-chip {
+            width: 46px;
+            min-height: 48px;
+            border-radius: 10px;
+            background: rgba(10, 61, 98, 0.06);
+            color: var(--primary-dark);
+            display: flex;
+            flex-direction: column;
             align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            padding: 4px;
+        }
+        .ot-date-day {
+            font-size: 1rem;
+            font-weight: 700;
+            line-height: 1.1;
+        }
+        .ot-date-month {
+            font-size: 0.6875rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            color: var(--primary);
+            margin-top: 1px;
+        }
+
+        .ot-row-body {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .ot-row-top {
+            display: flex;
+            align-items: flex-start;
             justify-content: space-between;
             gap: 8px;
-            margin-bottom: 12px;
             flex-wrap: wrap;
         }
-        .ot-card-meta-left {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            flex-wrap: wrap;
+        .ot-row-date {
+            font-size: 0.875rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            line-height: 1.35;
         }
 
-        .ot-type {
+        /* Status pill */
+        .ot-status {
             display: inline-flex;
             align-items: center;
-            gap: 5px;
-            padding: 5px 10px;
-            border-radius: 8px;
-            font-size: 0.75rem;
-            font-weight: 600;
-            background: rgba(10, 61, 98, 0.08);
-            color: var(--primary-dark);
-        }
-
-        .ot-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            padding: 5px 10px;
+            gap: 6px;
+            padding: 4px 10px;
             border-radius: 9999px;
             font-size: 0.6875rem;
             font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.03em;
+            line-height: 1.2;
             white-space: nowrap;
             flex-shrink: 0;
         }
-        .ot-badge--success { background: rgba(34, 197, 94, 0.1); color: #15803d; }
-        .ot-badge--error   { background: rgba(239, 68, 68, 0.1); color: #b91c1c; }
-        .ot-badge--warning { background: rgba(245, 158, 11, 0.1); color: #a16207; }
-        .ot-badge--gray    { background: #F8FAFC; color: var(--text-secondary); }
-
-        .ot-card-date {
-            display: flex;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 6px;
-            font-size: 0.875rem;
-            font-weight: 600;
-            color: var(--text-primary);
-            margin-bottom: 8px;
-        }
-        .ot-card-date svg {
-            color: var(--text-muted);
+        .ot-status-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: currentColor;
             flex-shrink: 0;
         }
-        .ot-card-time {
-            display: flex;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 6px;
-            font-size: 0.8125rem;
+        .ot-status--success {
+            background: rgba(34, 197, 94, 0.12);
+            color: #15803d;
+        }
+        .ot-status--warning {
+            background: rgba(245, 158, 11, 0.14);
+            color: #a16207;
+        }
+        .ot-status--error {
+            background: rgba(239, 68, 68, 0.12);
+            color: #b91c1c;
+        }
+        .ot-status--gray {
+            background: var(--gray-50);
             color: var(--text-secondary);
-            margin-bottom: 8px;
         }
-        .ot-card-time svg {
-            color: var(--text-muted);
-            flex-shrink: 0;
-        }
-        .ot-card-break {
-            margin: -3px 0 8px 22px;
-            color: var(--text-muted);
-            font-size: 0.75rem;
-            line-height: 1.4;
-        }
-        .ot-card-note {
-            font-size: 0.8125rem;
-            color: var(--text-muted);
-            line-height: 1.5;
-            margin-bottom: 12px;
-        }
-        .ot-card-footer {
+
+        /* Time & Duration Strip */
+        .ot-time-strip {
             display: flex;
-            justify-content: space-between;
             align-items: center;
-            padding: 12px 16px 16px;
-            border-top: 1px solid var(--border-light);
-            gap: 8px;
+            flex-wrap: wrap;
+            gap: 6px 10px;
+            background: var(--gray-100);
+            padding: 7px 10px;
+            border-radius: 9px;
+            font-size: 0.8125rem;
         }
-        .ot-card-meta {
-            display: flex;
+        .ot-time-range {
+            display: inline-flex;
             align-items: center;
             gap: 5px;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+        .ot-time-range svg {
+            color: var(--primary);
+            flex-shrink: 0;
+        }
+        .ot-duration-chip {
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: var(--primary-dark);
+            background: rgba(10, 61, 98, 0.08);
+            padding: 2px 8px;
+            border-radius: 6px;
+        }
+        .ot-break-tag {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+
+        .ot-row-note {
+            margin: 0;
+            font-size: 0.8125rem;
+            color: var(--text-secondary);
+            line-height: 1.45;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        .ot-row-meta {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            padding-top: 8px;
+            border-top: 1px solid var(--border-light);
+        }
+        .ot-approval-inline {
+            margin: 0 !important;
+            font-size: 0.75rem !important;
+            line-height: 1.4 !important;
+            color: var(--text-muted);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 2px 14px;
+        }
+        .ot-submitted {
             font-size: 0.75rem;
             color: var(--text-light);
         }
-        .ot-card-meta svg {
+
+        .ot-row-chevron {
+            display: none;
+            color: var(--text-light);
+            align-self: center;
             flex-shrink: 0;
+            transition: transform 0.15s ease, color 0.15s ease;
         }
-        .ot-detail-link {
+        .ot-row:hover .ot-row-chevron {
             color: var(--primary);
-            font-size: 0.75rem;
-            font-weight: 700;
-            text-decoration: none;
-            white-space: nowrap;
-        }
-        .ot-detail-link:hover { text-decoration: underline; }
-        .ot-approval-summary {
-            padding-top: 10px;
-            border-top: 1px solid var(--border-light);
+            transform: translateX(2px);
         }
 
+        /* Empty state */
         .ot-empty {
             text-align: center;
-            padding: 48px 24px;
+            padding: 44px 20px;
             background: var(--white);
-            border-radius: 16px;
-            border: 1px solid var(--border-light);
+            border: 1px solid var(--border);
+            border-radius: 14px;
         }
         .ot-empty-icon {
-            width: 72px;
-            height: 72px;
-            margin: 0 auto 16px;
-            background: var(--gray-50);
+            width: 56px;
+            height: 56px;
+            margin: 0 auto 14px;
             border-radius: 50%;
+            background: rgba(10, 61, 98, 0.06);
+            color: var(--primary);
             display: flex;
             align-items: center;
             justify-content: center;
-            color: var(--text-light);
         }
         .ot-empty-title {
-            font-size: 0.9375rem;
-            font-weight: 600;
-            color: var(--text-secondary);
             margin: 0 0 6px;
+            font-size: 0.9375rem;
+            font-weight: 700;
+            color: var(--text-primary);
         }
         .ot-empty-desc {
+            margin: 0 auto;
+            max-width: 320px;
             font-size: 0.8125rem;
             color: var(--text-muted);
-            margin: 0 auto;
-            max-width: 280px;
             line-height: 1.5;
         }
 
         .ot-pagination {
-            margin-top: 24px;
+            margin-top: 4px;
         }
 
-        @media (min-width: 480px) {
-            .ot-cta-bar {
-                justify-content: flex-end;
-            }
-            .ot-btn-primary {
-                justify-content: center;
-            }
-            .ot-stats {
-                display: flex;
+        /* Tablet & Desktop Refinements */
+        @media (min-width: 640px) {
+            .ot-top-bar {
+                flex-direction: row;
                 align-items: center;
-                background: var(--white);
-                padding: 14px 20px;
+                justify-content: space-between;
             }
-            .ot-stat {
-                flex: 1;
-                padding: 0;
-                gap: 4px;
+            .ot-summary-grid {
+                grid-template-columns: repeat(3, 1fr);
             }
-            .ot-stat-value {
-                font-size: 1.375rem;
+            .ot-summary-item {
+                border-top: 0;
+                border-right: 1px solid var(--border-light);
+                padding: 16px 20px;
             }
-            .ot-stat-label {
-                font-size: 0.6875rem;
-                letter-spacing: 0.04em;
-            }
-            .ot-stat-divider {
-                display: block;
-                width: 1px;
-                height: 36px;
-                background: var(--border);
-                flex-shrink: 0;
-            }
-        }
-
-        @media (max-width: 479px) {
-            .ot-cta-bar {
-                margin-bottom: 12px;
-            }
-            .ot-btn-primary {
-                width: 100%;
-                min-height: 48px;
-                font-size: 0.875rem;
-            }
-            .ot-stats {
-                margin-bottom: 12px;
-                border-radius: 14px;
-            }
-            .ot-stat {
-                padding: 11px 2px;
-            }
-            .ot-stat-value {
-                font-size: 1rem;
-            }
-            .ot-stat-label {
-                font-size: 0.5625rem;
-            }
-            .ot-list {
-                gap: 12px;
-            }
-            .ot-card {
-                border-radius: 14px;
-            }
-            .ot-card-main {
-                padding: 14px;
-            }
-            .ot-card-top {
-                margin-bottom: 10px;
-            }
-            .ot-card-meta-left {
-                align-items: flex-start;
+            .ot-summary-item--total {
+                grid-column: auto;
                 flex-direction: column;
-                gap: 6px;
+                align-items: flex-start;
+                justify-content: flex-start;
+                order: 3;
+                border-right: 0;
             }
-            .ot-type {
-                padding: 4px 8px;
+            .ot-summary-item:nth-child(2) {
+                order: 1;
             }
-            .ot-badge {
-                max-width: 100%;
-                padding: 5px 8px;
-                font-size: 0.625rem;
-                letter-spacing: 0.02em;
-                line-height: 1.25;
-                white-space: normal;
+            .ot-summary-item:nth-child(3) {
+                order: 2;
             }
-            .ot-card-date {
-                margin-bottom: 6px;
-                font-size: 0.8125rem;
+            .ot-summary-value {
+                font-size: 1.25rem;
             }
-            .ot-card-time {
-                margin-bottom: 10px;
-            }
-            .ot-card-note {
-                display: -webkit-box;
-                margin-bottom: 10px;
-                overflow: hidden;
-                -webkit-box-orient: vertical;
-                -webkit-line-clamp: 2;
-            }
-            .ot-approval-summary {
-                display: grid;
-                gap: 2px;
-                margin-top: 10px !important;
-                font-size: 0.75rem !important;
-                line-height: 1.45 !important;
-            }
-            .ot-card-footer {
-                padding: 11px 14px 14px;
-            }
-            .ot-card-meta {
-                flex: 1;
-                min-width: 0;
-            }
-            .ot-card-meta span {
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-            .ot-detail-link {
-                font-size: 0.8125rem;
+            .ot-summary-value--total {
+                font-size: 1.375rem;
             }
         }
 
         @media (min-width: 768px) {
-            .ot-card {
+            .ot-page {
+                gap: 18px;
+            }
+            .ot-filter-card {
+                flex-direction: row;
+                align-items: flex-end;
+                gap: 12px;
+                padding: 14px 16px;
+            }
+            .ot-mode-switch {
+                flex: 0 0 auto;
+                align-self: flex-end;
+            }
+            .ot-filter-fields {
+                flex: 1;
+            }
+            .ot-btn-filter {
+                flex-shrink: 0;
+                padding: 9px 22px;
+            }
+
+            /* Unified sleek list container on desktop */
+            .ot-list {
+                gap: 0;
+                background: var(--white);
+                border: 1px solid var(--border);
+                border-radius: 14px;
+                overflow: hidden;
+            }
+            .ot-row {
+                border: 0;
+                border-radius: 0;
+                border-bottom: 1px solid var(--border-light);
+                padding: 16px 20px;
+                gap: 16px;
+                align-items: center;
+                box-shadow: none;
+            }
+            .ot-row:last-child {
+                border-bottom: 0;
+            }
+            .ot-row:hover {
+                background: var(--gray-100);
+                box-shadow: none;
+            }
+            .ot-date-chip {
+                width: 52px;
+                min-height: 52px;
+            }
+            .ot-time-strip {
+                background: transparent;
                 padding: 0;
             }
-            .ot-card-main {
-                padding: 18px 20px;
-            }
-            .ot-card-footer {
-                padding: 12px 20px 18px;
-            }
-        }
-
-        @media (min-width: 1024px) {
-            .ot-list {
-                display: grid;
-                grid-template-columns: repeat(2, 1fr);
+            .ot-row-meta {
+                flex-direction: row;
+                align-items: center;
+                justify-content: space-between;
                 gap: 12px;
+                padding-top: 6px;
             }
-            .ot-empty {
-                grid-column: 1 / -1;
+            .ot-row-chevron {
+                display: flex;
             }
         }
     </style>

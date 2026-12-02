@@ -401,7 +401,8 @@
             @endif
 
             {{-- Card: Riwayat Approval --}}
-            @if($item->approved_by || $item->notes_hrd || $item->notes || $item->deduct_um)
+            @php $hrEditActions = $item->approvalActions->where('action', 'HR_EDIT')->sortByDesc('acted_at')->values(); @endphp
+            @if($item->approved_by || $item->notes_hrd || $item->notes || $item->deduct_um || $hrEditActions->isNotEmpty())
             <div class="apv-card">
                 <div class="apv-section-title">
                     <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -460,6 +461,18 @@
                     <div class="hr-note-content">{{ $item->notes_hrd }}</div>
                 </div>
                 @endif
+
+                @foreach($hrEditActions as $editAction)
+                <div class="hr-note-box hr-note--info" data-hr-edit-history>
+                    <div class="hr-note-header">
+                        Edit HR · {{ $editAction->actor_name }} · {{ $editAction->acted_at->translatedFormat('j F Y, H:i') }}
+                    </div>
+                    <div class="hr-note-content">
+                        <strong>Alasan Perubahan:</strong>
+                        {!! $editAction->notes ? nl2br(e($editAction->notes)) : '<em>Tidak diisi (edit keterangan)</em>' !!}
+                    </div>
+                </div>
+                @endforeach
 
                 @if($item->notes)
                 <div class="hr-note-box hr-note--system">
@@ -536,7 +549,7 @@
                 </div>
 
                 {{-- Primary actions --}}
-                @if($canApprove && $item->status === \App\Models\LeaveRequest::PENDING_HR)
+                @if($canApprove && ($item->status === \App\Models\LeaveRequest::PENDING_HR || $singleStageFinal))
                     <div class="apv-action-primary-row">
                         <button type="button" data-modal-target="modal-reject" class="apv-action-btn apv-action-btn--outline-danger">
                             <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -565,6 +578,13 @@
                             </svg>
                             Setujui
                         </button>
+                    </div>
+                @elseif($singleStageFinal && in_array($item->status, [\App\Models\LeaveRequest::PENDING_SUPERVISOR, \App\Models\LeaveRequest::PENDING_HR], true))
+                    <div class="apv-status-notice apv-status-notice--gray">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                        Pengajuan ini diputuskan final oleh atasan langsung dalam satu tahap.
                     </div>
                 @elseif($item->status === \App\Models\LeaveRequest::PENDING_SUPERVISOR)
                     <div class="apv-status-notice apv-status-notice--gray">
@@ -605,7 +625,7 @@
                     </button>
                 </div>
 
-                @if($canApprove && $item->status === \App\Models\LeaveRequest::PENDING_HR)
+                @if($canApprove && ($item->status === \App\Models\LeaveRequest::PENDING_HR || $singleStageFinal))
                     <div class="apv-action-primary-row">
                         <button type="button" data-modal-target="modal-reject" class="apv-action-btn apv-action-btn--outline-danger">
                             <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -634,6 +654,13 @@
                             </svg>
                             Setujui
                         </button>
+                    </div>
+                @elseif($singleStageFinal && in_array($item->status, [\App\Models\LeaveRequest::PENDING_SUPERVISOR, \App\Models\LeaveRequest::PENDING_HR], true))
+                    <div class="apv-status-notice apv-status-notice--gray">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                        Pengajuan ini diputuskan final oleh atasan langsung dalam satu tahap.
                     </div>
                 @elseif($item->status === \App\Models\LeaveRequest::PENDING_SUPERVISOR)
                     <div class="apv-status-notice apv-status-notice--gray">
@@ -885,6 +912,18 @@
                         </div>
                         @endif
                     </div>
+                </div>
+            </div>
+
+            <div class="edit-section edit-section--notes">
+                <div class="edit-form-group" style="padding: 0 20px;">
+                    <label class="edit-form-label" for="edit_reason">
+                        Alasan Perubahan <span class="edit-optional" id="edit_reason_hint">(wajib bila tanggal atau perlakuan potongan berubah)</span>
+                    </label>
+                    <textarea name="edit_reason" id="edit_reason" rows="2" maxlength="1000" class="edit-form-textarea" placeholder="Jelaskan alasan perubahan. Hanya terlihat di riwayat HR.">{{ old('edit_reason') }}</textarea>
+                    @error('edit_reason')
+                        <small style="color: var(--error, #EF4444);">{{ $message }}</small>
+                    @enderror
                 </div>
             </div>
 
@@ -1266,6 +1305,22 @@
                 endDate.addEventListener('change', syncEditDates);
                 typeSelect?.addEventListener('change', syncEditDates);
                 syncEditDates();
+            }
+
+            // Alasan perubahan wajib bila tanggal atau perlakuan potongan berubah.
+            const reasonField = document.getElementById('edit_reason');
+            if (editForm && reasonField) {
+                const initial = new FormData(editForm);
+                const watched = (name) => name === 'start_date' || name === 'end_date'
+                    || name.startsWith('daily_treatments[') || name === 'deduction_mode_edit' || name === 'deduct_um_edit';
+                const updateReasonRequired = () => {
+                    const now = new FormData(editForm);
+                    const keys = new Set([...initial.keys(), ...now.keys()]);
+                    reasonField.required = [...keys].some((key) => watched(key) && initial.get(key) !== now.get(key));
+                };
+                editForm.addEventListener('input', updateReasonRequired);
+                editForm.addEventListener('change', updateReasonRequired);
+                updateReasonRequired();
             }
 
             // Edit modal: file upload preview

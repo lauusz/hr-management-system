@@ -2,7 +2,7 @@
     <x-slot name="header">
         <div class="section-header-inline">
             <div class="section-icon icon-navy">
-                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
                 </svg>
             </div>
@@ -13,61 +13,66 @@
         </div>
     </x-slot>
 
-    <a href="{{ route('overtime-requests.index') }}" class="back-btn" aria-label="Kembali ke daftar lembur">
-        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
-        </svg>
-        <span class="back-btn-text">Kembali</span>
-    </a>
+    <div class="otc-page">
+        <div class="otc-top-bar">
+            <a href="{{ route('overtime-requests.index') }}" class="otc-back-btn" aria-label="Kembali ke daftar lembur">
+                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
+                </svg>
+                <span>Kembali ke Riwayat</span>
+            </a>
 
-    @if (session('error'))
-        <div class="otc-alert otc-alert--error">
-            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-            </svg>
-            <span>{{ session('error') }}</span>
-        </div>
-    @endif
-
-    <form action="{{ route('overtime-requests.store') }}" method="POST" enctype="multipart/form-data">
-        @csrf
-
-        <div class="otc-step">
-            <div class="otc-step__header">
-                <span class="otc-step__num">1</span>
-                <span class="otc-step__title">Tanggal & Waktu</span>
-            </div>
-
-            <div class="otc-field">
-                <label for="overtime_date" class="otc-label">
-                    <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-                    </svg>
-                    Tanggal Lembur <span class="otc-required">*</span>
-                </label>
-                <div class="otc-input-wrap">
-                    <svg class="otc-input__icon" width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-                    </svg>
-                    <input type="text" name="overtime_date" id="overtime_date"
-                        class="otc-input otc-input--icon @error('overtime_date') otc-input--error @enderror"
-                        value="{{ old('overtime_date') }}" placeholder="Pilih tanggal lembur" autocomplete="off" required>
-                </div>
-                @error('overtime_date')
-                    <div class="otc-error">{{ $message }}</div>
-                @enderror
-            </div>
-
-            <div class="otc-field">
-                <label class="otc-label otc-time-label">
-                    <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            @if (! empty($zoneLabel))
+                <span class="otc-zone-pill">
+                    <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
                     </svg>
-                    Jam Lembur <span class="otc-required">*</span>
-                </label>
-                @if (! empty($zoneLabel))
-                    <div class="otc-optional">Jam diisi dalam waktu setempat ({{ $zoneLabel }}); zona final mengikuti tanggal lembur.</div>
-                @endif
+                    Waktu setempat ({{ $zoneLabel }})
+                </span>
+            @endif
+        </div>
+
+        @if (session('error'))
+            <div class="otc-alert otc-alert--error" role="alert">
+                <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                <span>{{ session('error') }}</span>
+            </div>
+        @endif
+
+        <form action="{{ route('overtime-requests.store') }}" method="POST" enctype="multipart/form-data" class="otc-form">
+            @csrf
+
+            {{-- Langkah 1: Tanggal & Waktu --}}
+            <section class="otc-card">
+                <div class="otc-card-head">
+                    <span class="otc-step-num">1</span>
+                    <div>
+                        <h2 class="otc-card-title">Tanggal &amp; Waktu</h2>
+                        @if (! empty($zoneLabel))
+                            <p class="otc-card-sub">Jam diisi dalam waktu setempat ({{ $zoneLabel }}); zona final mengikuti tanggal lembur.</p>
+                        @endif
+                    </div>
+                </div>
+
+                <div class="otc-field">
+                    <label for="overtime_date" class="otc-label">
+                        Tanggal Lembur <span class="otc-required">*</span>
+                    </label>
+                    <div class="otc-input-wrap">
+                        <svg class="otc-input-icon" width="17" height="17" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                        </svg>
+                        <input type="text" name="overtime_date" id="overtime_date"
+                            class="otc-input otc-input--icon @error('overtime_date') otc-input--error @enderror"
+                            value="{{ old('overtime_date') }}" placeholder="Pilih tanggal lembur" autocomplete="off" required>
+                    </div>
+                    @error('overtime_date')
+                        <div class="otc-error">{{ $message }}</div>
+                    @enderror
+                </div>
+
                 <div class="otc-time-grid">
                     @foreach (['start_time' => 'Jam Mulai Lembur', 'end_time' => 'Jam Selesai Lembur'] as $field => $label)
                         @php
@@ -75,11 +80,17 @@
                             $oldTime = is_string($oldTime) && preg_match('/^(?:[01][0-9]|2[0-3]):(?:00|30)$/', $oldTime) ? $oldTime : '';
                             $pickerPrompt = 'Pilih ' . strtolower($label);
                         @endphp
-                        <div>
-                            <label class="otc-time-field-label" for="{{ $field }}_button">{{ $label }}</label>
+                        <div class="otc-field">
+                            <label class="otc-label" for="{{ $field }}_button">
+                                {{ $label }} <span class="otc-required">*</span>
+                            </label>
                             <input type="hidden" name="{{ $field }}" id="{{ $field }}" value="{{ $oldTime }}">
-                            <button type="button" id="{{ $field }}_button" class="otc-input otc-time-button @error($field) otc-input--error @enderror"
-                                data-time-field="{{ $field }}" data-picker-title="{{ $pickerPrompt }}" aria-haspopup="dialog" @error($field) aria-invalid="true" aria-describedby="{{ $field }}_error" @enderror>
+                            <button type="button" id="{{ $field }}_button"
+                                class="otc-input otc-time-button @error($field) otc-input--error @enderror"
+                                data-time-field="{{ $field }}"
+                                data-picker-title="{{ $pickerPrompt }}"
+                                aria-haspopup="dialog"
+                                @error($field) aria-invalid="true" aria-describedby="{{ $field }}_error" @enderror>
                                 {{ $oldTime ?: $pickerPrompt }}
                             </button>
                             @error($field)
@@ -89,6 +100,35 @@
                     @endforeach
                 </div>
 
+                <div class="otc-field">
+                    @php
+                        $breakOptions = [0 => 'Tanpa istirahat', 30 => '30 menit', 60 => '1 jam', 90 => '1 jam 30 menit', 120 => '2 jam', 150 => '2 jam 30 menit', 180 => '3 jam', 210 => '3 jam 30 menit', 240 => '4 jam', 270 => '4 jam 30 menit', 300 => '5 jam'];
+                        $oldBreak = (string) old('break_duration_minutes', '0');
+                        $oldBreakLabel = $breakOptions[(int) $oldBreak] ?? 'Tanpa istirahat';
+                    @endphp
+                    <label class="otc-label" for="break_duration_minutes_button">Durasi Istirahat</label>
+                    <select name="break_duration_minutes" id="break_duration_minutes" class="otc-sr-only" @error('break_duration_minutes') aria-invalid="true" aria-describedby="break_duration_minutes_error" @enderror>
+                        @foreach ([0 => 'Tanpa istirahat', 30 => '30 menit', 60 => '1 jam', 90 => '1 jam 30 menit', 120 => '2 jam', 150 => '2 jam 30 menit', 180 => '3 jam', 210 => '3 jam 30 menit', 240 => '4 jam', 270 => '4 jam 30 menit', 300 => '5 jam'] as $minutes => $label)
+                            <option value="{{ $minutes }}" @selected((string) old('break_duration_minutes', '0') === (string) $minutes)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    <button type="button" id="break_duration_minutes_button"
+                        class="otc-input otc-time-button @error('break_duration_minutes') otc-input--error @enderror"
+                        aria-haspopup="dialog"
+                        @error('break_duration_minutes') aria-invalid="true" aria-describedby="break_duration_minutes_error" @enderror>
+                        {{ $oldBreakLabel }}
+                    </button>
+                    @error('break_duration_minutes')
+                        <div class="otc-error" id="break_duration_minutes_error">{{ $message }}</div>
+                    @enderror
+                </div>
+
+                <div class="otc-total">
+                    <div class="otc-total-label">Durasi Lembur</div>
+                    <div id="otc-total-value" class="otc-total-value" aria-live="polite">0 jam</div>
+                </div>
+
+                {{-- Dialog Picker Jam --}}
                 <dialog id="otc-time-picker" class="otc-time-picker" aria-labelledby="otc-time-picker-title">
                     <h2 id="otc-time-picker-title">Pilih jam mulai lembur</h2>
                     <div class="otc-picker-columns">
@@ -117,36 +157,12 @@
                         </div>
                     </div>
                     <div class="otc-picker-actions">
-                        <button type="button" id="otc-picker-save">Pilih</button>
+                        <button type="button" id="otc-picker-cancel" class="otc-picker-btn-cancel">Batal</button>
+                        <button type="button" id="otc-picker-save" class="otc-picker-btn-save">Pilih</button>
                     </div>
                 </dialog>
 
-                <div class="otc-break-field">
-                    @php
-                        $breakOptions = [0 => 'Tanpa istirahat', 30 => '30 menit', 60 => '1 jam', 90 => '1 jam 30 menit', 120 => '2 jam', 150 => '2 jam 30 menit', 180 => '3 jam', 210 => '3 jam 30 menit', 240 => '4 jam', 270 => '4 jam 30 menit', 300 => '5 jam'];
-                        $oldBreak = (string) old('break_duration_minutes', '0');
-                        $oldBreakLabel = $breakOptions[(int) $oldBreak] ?? 'Tanpa istirahat';
-                    @endphp
-                    <label class="otc-time-field-label" for="break_duration_minutes_button">Durasi Istirahat</label>
-                    <select name="break_duration_minutes" id="break_duration_minutes" class="otc-sr-only" @error('break_duration_minutes') aria-invalid="true" aria-describedby="break_duration_minutes_error" @enderror>
-                        @foreach ([0 => 'Tanpa istirahat', 30 => '30 menit', 60 => '1 jam', 90 => '1 jam 30 menit', 120 => '2 jam', 150 => '2 jam 30 menit', 180 => '3 jam', 210 => '3 jam 30 menit', 240 => '4 jam', 270 => '4 jam 30 menit', 300 => '5 jam'] as $minutes => $label)
-                            <option value="{{ $minutes }}" @selected((string) old('break_duration_minutes', '0') === (string) $minutes)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                    <button type="button" id="break_duration_minutes_button" class="otc-input otc-time-button @error('break_duration_minutes') otc-input--error @enderror"
-                        aria-haspopup="dialog" @error('break_duration_minutes') aria-invalid="true" aria-describedby="break_duration_minutes_error" @enderror>
-                        {{ $oldBreakLabel }}
-                    </button>
-                    @error('break_duration_minutes')
-                        <div class="otc-error" id="break_duration_minutes_error">{{ $message }}</div>
-                    @enderror
-                </div>
-
-                <div class="otc-total">
-                    <div class="otc-total-label">Durasi Lembur</div>
-                    <div id="otc-total-value" class="otc-total-value" aria-live="polite">0 jam</div>
-                </div>
-
+                {{-- Dialog Picker Istirahat --}}
                 <dialog id="otc-break-picker" class="otc-time-picker" aria-labelledby="otc-break-picker-title">
                     <h2 id="otc-break-picker-title">Pilih durasi istirahat</h2>
                     <div class="otc-wheel-col">
@@ -156,66 +172,69 @@
                         </div>
                     </div>
                     <div class="otc-picker-actions">
-                        <button type="button" id="otc-break-picker-save">Pilih</button>
+                        <button type="button" id="otc-break-picker-save" class="otc-picker-btn-save">Pilih</button>
                     </div>
                 </dialog>
+            </section>
 
-            </div>
-        </div>
-
-        <div class="otc-step otc-step--evidence">
-            <div class="otc-step__header">
-                <span class="otc-step__num">2</span>
-                <span class="otc-step__title">Bukti & Keterangan</span>
-            </div>
-
-            <div class="otc-field">
-                <label for="photoInput" class="otc-label">
-                    <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-                    </svg>
-                    Bukti Pendukung <span>(opsional, disarankan)</span>
-                </label>
-                <div class="lrc-upload" id="uploadBox">
-                    <input type="file" name="photos[]" id="photoInput" class="lrc-upload__input" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.pdf,.doc,.docx,.xls,.xlsx" data-max-file-size="8388608" data-max-file-label="8 MB" multiple>
-                    <div class="lrc-upload__content">
-                        <svg width="28" height="28" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
-                        </svg>
-                        <span class="lrc-upload__title">Klik untuk upload file</span>
-                        <span class="lrc-upload__desc">JPG, PNG, PDF, DOCX (Maks 3 file · 8 MB per file)</span>
+            {{-- Langkah 2: Keterangan & Bukti --}}
+            <section class="otc-card">
+                <div class="otc-card-head">
+                    <span class="otc-step-num">2</span>
+                    <div>
+                        <h2 class="otc-card-title">Keterangan &amp; Bukti</h2>
+                        <p class="otc-card-sub">Jelaskan pekerjaan lembur dan lampirkan bukti bila ada.</p>
                     </div>
                 </div>
-                <div id="photoError" role="alert" style="display:none; color:#dc2626; font-size:13px; margin-top:6px;"></div>
-                @if ($errors->has('photos') || $errors->has('photos.*') || $errors->has('photo'))
-                    <div class="otc-error" role="alert">{{ $errors->first('photos') ?: ($errors->first('photos.*') ?: $errors->first('photo')) }}</div>
-                @endif
-                <div id="photoListContainer" style="display:none; flex-direction:column; gap:8px; margin-top:8px;"></div>
-            </div>
 
-            <div class="otc-field">
-                <label for="description" class="otc-label">
-                    <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                    </svg>
-                    Keterangan Pekerjaan <span class="otc-required">*</span>
-                </label>
-                <textarea name="description" id="description" rows="4"
-                    class="otc-textarea @error('description') otc-input--error @enderror"
-                    placeholder="Jelaskan pekerjaan yang dilakukan..." required>{{ old('description') }}</textarea>
-                @error('description')
-                    <div class="otc-error">{{ $message }}</div>
-                @enderror
-            </div>
-        </div>
+                <div class="otc-field">
+                    <label for="description" class="otc-label">
+                        Keterangan Pekerjaan <span class="otc-required">*</span>
+                    </label>
+                    <textarea name="description" id="description" rows="4"
+                        class="otc-textarea @error('description') otc-input--error @enderror"
+                        placeholder="Jelaskan pekerjaan yang dilakukan..." required>{{ old('description') }}</textarea>
+                    @error('description')
+                        <div class="otc-error">{{ $message }}</div>
+                    @enderror
+                </div>
 
-        <div class="otc-submit-wrap">
-            <button type="submit" class="otc-btn-submit" id="btn-submit">
-                <span id="btn-text">Ajukan Lembur</span>
-                <span id="btn-spinner" class="otc-spinner" role="status" aria-hidden="true" style="display:none;"></span>
-            </button>
-        </div>
-    </form>
+                <div class="otc-field">
+                    <label for="photoInput" class="otc-label">
+                        Bukti Pendukung <span class="otc-label-opt">(opsional, disarankan)</span>
+                    </label>
+                    <div class="lrc-upload" id="uploadBox">
+                        <input type="file" name="photos[]" id="photoInput" class="lrc-upload__input"
+                            accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.pdf,.doc,.docx,.xls,.xlsx"
+                            data-max-file-size="8388608" data-max-file-label="8 MB" multiple>
+                        <div class="lrc-upload__content">
+                            <div class="lrc-upload__icon" aria-hidden="true">
+                                <svg width="22" height="22" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+                                </svg>
+                            </div>
+                            <span class="lrc-upload__title">Klik untuk pilih file</span>
+                            <span class="lrc-upload__desc">JPG, PNG, PDF, DOCX, XLSX · Maks 3 file (8 MB/file)</span>
+                        </div>
+                    </div>
+                    <div id="photoError" role="alert" class="otc-error" style="display:none;"></div>
+                    @if ($errors->has('photos') || $errors->has('photos.*') || $errors->has('photo'))
+                        <div class="otc-error" role="alert">{{ $errors->first('photos') ?: ($errors->first('photos.*') ?: $errors->first('photo')) }}</div>
+                    @endif
+                    <div id="photoListContainer" class="otc-file-list" style="display:none;"></div>
+                </div>
+            </section>
+
+            {{-- Submit Bar --}}
+            <div class="otc-submit-wrap">
+                <a href="{{ route('overtime-requests.index') }}" class="otc-btn-cancel">Batal</a>
+                <button type="submit" class="otc-btn-submit" id="btn-submit">
+                    <span id="btn-text">Ajukan Lembur</span>
+                    <span id="btn-spinner" class="otc-spinner" role="status" aria-hidden="true" style="display:none;"></span>
+                </button>
+            </div>
+        </form>
+    </div>
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {
@@ -505,12 +524,11 @@
                 files.forEach(function(file, idx) {
                     const item = document.createElement('div');
                     item.className = 'lrc-preview';
-                    item.style.cssText = 'display:flex; align-items:center; gap:10px; position:relative;';
 
                     if (file.type && file.type.startsWith('image/')) {
                         const img = document.createElement('img');
                         img.alt = 'Preview';
-                        img.style.cssText = 'width:56px; height:56px; object-fit:cover; border-radius:8px; flex-shrink:0;';
+                        img.className = 'lrc-preview__thumb';
                         img.src = URL.createObjectURL(file);
                         img.onload = function() { URL.revokeObjectURL(img.src); };
                         item.appendChild(img);
@@ -568,6 +586,41 @@
     </script>
 
     <style>
+        /* Header slot */
+        .section-header-inline {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .section-icon {
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .icon-navy {
+            background: rgba(10, 61, 98, 0.08);
+            color: var(--primary-dark);
+        }
+        .section-title {
+            margin: 0;
+            font-size: 1rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            letter-spacing: -0.01em;
+            line-height: 1.25;
+        }
+        .section-subtitle {
+            margin: 2px 0 0;
+            font-size: 0.8125rem;
+            color: var(--text-muted);
+            font-weight: 500;
+            line-height: 1.3;
+        }
+
         .otc-sr-only {
             position: absolute;
             width: 1px;
@@ -579,97 +632,484 @@
             white-space: nowrap;
             border: 0;
         }
-        .otc-time-button { text-align: left; cursor: pointer; }
-        .otc-total {
-            margin-top: 14px;
-            padding: 14px 16px;
-            border: 1px solid rgba(20, 93, 160, 0.18);
-            border-radius: 12px;
-            background: rgba(20, 93, 160, 0.05);
-            text-align: center;
+
+        /* Page container */
+        .otc-page {
             display: flex;
             flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            gap: 4px;
+            gap: 16px;
+            max-width: 760px;
         }
-        .otc-total-label {
+
+        /* Top bar */
+        .otc-top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .otc-back-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 8px 14px;
+            background: var(--white);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            color: var(--primary-dark);
+            font-size: 0.8125rem;
+            font-weight: 600;
+            text-decoration: none;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+        .otc-back-btn:hover {
+            background: var(--gray-100);
+            border-color: rgba(20, 93, 160, 0.35);
+        }
+        .otc-zone-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 11px;
+            border-radius: 9999px;
+            background: rgba(10, 61, 98, 0.06);
+            color: var(--primary-dark);
             font-size: 0.75rem;
             font-weight: 600;
+        }
+        .otc-zone-pill svg {
+            color: var(--primary);
+            flex-shrink: 0;
+        }
+
+        /* Alert */
+        .otc-alert {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 12px 14px;
+            border-radius: 12px;
+            font-size: 0.8125rem;
+            font-weight: 500;
+            line-height: 1.45;
+        }
+        .otc-alert svg {
+            flex-shrink: 0;
+            margin-top: 1px;
+        }
+        .otc-alert--error {
+            background: rgba(239, 68, 68, 0.08);
+            border: 1px solid rgba(239, 68, 68, 0.25);
+            color: #b91c1c;
+        }
+
+        /* Form & Cards */
+        .otc-form {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        .otc-card {
+            background: var(--white);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 18px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        .otc-card-head {
+            display: flex;
+            align-items: flex-start;
+            gap: 11px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--border-light);
+        }
+        .otc-step-num {
+            width: 26px;
+            height: 26px;
+            border-radius: 8px;
+            background: rgba(10, 61, 98, 0.08);
+            color: var(--primary-dark);
+            font-size: 0.8125rem;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .otc-card-title {
+            margin: 0;
+            font-size: 0.9375rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            line-height: 1.3;
+        }
+        .otc-card-sub {
+            margin: 2px 0 0;
+            font-size: 0.75rem;
             color: var(--text-muted);
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
+            line-height: 1.4;
+        }
+
+        /* Fields */
+        .otc-field {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            min-width: 0;
+        }
+        .otc-label {
+            font-size: 0.8125rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+        .otc-label-opt {
+            font-weight: 500;
+            color: var(--text-muted);
+        }
+        .otc-required {
+            color: var(--error);
+        }
+
+        .otc-input-wrap {
+            position: relative;
+        }
+        .otc-input-icon {
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-muted);
+            pointer-events: none;
+        }
+
+        .otc-input,
+        .otc-textarea {
+            width: 100%;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            background: var(--white);
+            color: var(--text-primary);
+            font-family: inherit;
+            font-size: 0.875rem;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .otc-input {
+            min-height: 44px;
+            padding: 10px 12px;
+        }
+        .otc-input--icon {
+            padding-left: 38px;
+        }
+        .otc-textarea {
+            padding: 11px 12px;
+            resize: vertical;
+            min-height: 104px;
+            line-height: 1.5;
+        }
+        .otc-input:focus,
+        .otc-textarea:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(20, 93, 160, 0.12);
+        }
+        .otc-input--error {
+            border-color: var(--error);
+        }
+        .otc-error {
+            font-size: 0.75rem;
+            font-weight: 500;
+            color: #b91c1c;
+        }
+
+        /* Time Grid & Buttons */
+        .otc-time-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+        .otc-time-button {
+            text-align: left;
+            cursor: pointer;
+            font-weight: 600;
+            background: var(--white);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .otc-time-button:hover {
+            border-color: rgba(20, 93, 160, 0.45);
+            background: var(--gray-100);
+        }
+
+        /* Total Duration Banner */
+        .otc-total {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 13px 16px;
+            border-radius: 12px;
+            background: rgba(10, 61, 98, 0.05);
+            border: 1px solid rgba(20, 93, 160, 0.16);
+        }
+        .otc-total-label {
+            font-size: 0.8125rem;
+            font-weight: 600;
+            color: var(--text-secondary);
         }
         .otc-total-value {
-            font-size: 1.25rem;
-            font-weight: 800;
+            font-size: 1.125rem;
+            font-weight: 700;
             color: var(--primary-dark);
+            text-align: right;
             line-height: 1.3;
-            font-variant-numeric: tabular-nums;
         }
         .otc-total-value--error {
             font-size: 0.8125rem;
             font-weight: 600;
-            color: var(--error);
+            color: #b91c1c;
         }
-        .otc-time-picker { width: min(340px, calc(100% - 32px)); border: 1px solid var(--border); border-radius: 16px; padding: 20px; color: var(--text-primary); box-shadow: 0 20px 40px rgba(0, 0, 0, 0.18); }
-        .otc-time-picker::backdrop { background: rgba(0, 0, 0, 0.45); }
-        .otc-time-picker h2 { margin: 0 0 16px; font-size: 1.0625rem; font-weight: 700; }
-        .otc-picker-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-        .otc-wheel-col { display: flex; flex-direction: column; min-width: 0; }
-        .otc-wheel-label { font-size: 0.875rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; text-align: center; }
+
+        /* Upload Area */
+        .lrc-upload {
+            position: relative;
+            border: 1.5px dashed var(--border);
+            border-radius: 12px;
+            background: var(--gray-100);
+            padding: 20px 14px;
+            text-align: center;
+            transition: border-color 0.15s ease, background 0.15s ease;
+            cursor: pointer;
+        }
+        .lrc-upload:hover {
+            border-color: var(--primary);
+            background: rgba(20, 93, 160, 0.03);
+        }
+        .lrc-upload__input {
+            position: absolute;
+            inset: 0;
+            opacity: 0;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+        .lrc-upload__content {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 5px;
+            pointer-events: none;
+        }
+        .lrc-upload__icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            background: rgba(10, 61, 98, 0.08);
+            color: var(--primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 2px;
+        }
+        .lrc-upload__title {
+            font-size: 0.8125rem;
+            font-weight: 700;
+            color: var(--primary-dark);
+        }
+        .lrc-upload__desc {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+
+        .otc-file-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 4px;
+        }
+        .lrc-preview {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 9px 11px;
+            background: var(--gray-100);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+        }
+        .lrc-preview__thumb {
+            width: 46px;
+            height: 46px;
+            object-fit: cover;
+            border-radius: 8px;
+            flex-shrink: 0;
+        }
+        .lrc-file-info {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .lrc-file-info__name {
+            font-size: 0.8125rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .lrc-file-info__size {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+        .lrc-preview__remove {
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--white);
+            color: var(--text-muted);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .lrc-preview__remove:hover {
+            border-color: rgba(239, 68, 68, 0.4);
+            color: #b91c1c;
+            background: rgba(239, 68, 68, 0.06);
+        }
+
+        /* Submit Bar */
+        .otc-submit-wrap {
+            display: flex;
+            flex-direction: column-reverse;
+            gap: 10px;
+            padding-top: 2px;
+        }
+        .otc-btn-cancel {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 44px;
+            padding: 10px 18px;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            background: var(--white);
+            color: var(--text-secondary);
+            font-size: 0.875rem;
+            font-weight: 600;
+            text-decoration: none;
+            transition: background 0.15s ease;
+        }
+        .otc-btn-cancel:hover {
+            background: var(--gray-100);
+        }
+        .otc-btn-submit {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            min-height: 46px;
+            padding: 11px 24px;
+            border: 0;
+            border-radius: 12px;
+            background: linear-gradient(135deg, var(--primary-dark), var(--primary));
+            color: #fff;
+            font-family: inherit;
+            font-size: 0.9375rem;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(10, 61, 98, 0.22);
+            transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+        }
+        .otc-btn-submit:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 18px rgba(10, 61, 98, 0.3);
+        }
+        .otc-btn-submit:disabled {
+            opacity: 0.7;
+            cursor: not-allowed;
+        }
+        .otc-spinner {
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(255, 255, 255, 0.35);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: otc-spin 0.7s linear infinite;
+        }
+        @keyframes otc-spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Wheel Picker Dialog */
+        .otc-time-picker {
+            width: min(360px, calc(100vw - 32px));
+            padding: 20px;
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            background: var(--white);
+            box-shadow: 0 20px 50px rgba(10, 61, 98, 0.22);
+        }
+        .otc-time-picker::backdrop {
+            background: rgba(15, 23, 42, 0.45);
+            backdrop-filter: blur(2px);
+        }
+        .otc-time-picker h2 {
+            margin: 0 0 14px;
+            font-size: 0.9375rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            text-align: center;
+        }
+        .otc-picker-columns {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+        }
+        .otc-wheel-col {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .otc-wheel-label {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-align: center;
+        }
         .otc-wheel-stage {
             position: relative;
             height: 220px;
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            background: var(--gray-50, #F8FAFC);
             overflow: hidden;
-            user-select: none;
-            -webkit-user-select: none;
-        }
-        .otc-wheel-stage::before,
-        .otc-wheel-stage::after {
-            content: '';
-            position: absolute;
-            left: 0;
-            right: 0;
-            height: 76px;
-            pointer-events: none;
-            z-index: 2;
-        }
-        .otc-wheel-stage::before {
-            top: 0;
-            background: linear-gradient(to bottom, rgba(248, 250, 252, 0.95) 0%, rgba(248, 250, 252, 0) 100%);
-        }
-        .otc-wheel-stage::after {
-            bottom: 0;
-            background: linear-gradient(to top, rgba(248, 250, 252, 0.95) 0%, rgba(248, 250, 252, 0) 100%);
+            border-radius: 12px;
+            background: var(--gray-100);
+            border: 1px solid var(--border-light);
         }
         .otc-wheel-highlight {
             position: absolute;
-            top: 88px;
             left: 6px;
             right: 6px;
+            top: 50%;
             height: 44px;
-            border-radius: 10px;
-            background: rgba(20, 93, 160, 0.12);
-            border-top: 1.5px solid rgba(20, 93, 160, 0.28);
-            border-bottom: 1.5px solid rgba(20, 93, 160, 0.28);
+            transform: translateY(-50%);
+            border-radius: 9px;
+            background: rgba(20, 93, 160, 0.1);
+            border: 1px solid rgba(20, 93, 160, 0.2);
             pointer-events: none;
-            z-index: 1;
         }
         .otc-wheel-scroller {
             position: relative;
-            z-index: 1;
-            height: 220px;
-            padding: 88px 0;
+            height: 100%;
             overflow-y: auto;
             scroll-snap-type: y mandatory;
-            overscroll-behavior: contain;
-            -webkit-overflow-scrolling: touch;
+            padding: 88px 0;
             scrollbar-width: none;
-            outline: none;
         }
         .otc-wheel-scroller::-webkit-scrollbar {
             display: none;
@@ -680,450 +1120,74 @@
             justify-content: center;
             width: 100%;
             height: 44px;
-            padding: 0;
-            border: none;
+            border: 0;
             background: transparent;
             font-family: inherit;
-            font-variant-numeric: tabular-nums;
             font-size: 0.9375rem;
             font-weight: 500;
-            color: var(--text-muted);
-            opacity: 0.35;
-            scroll-snap-align: center;
+            color: var(--text-light);
             cursor: pointer;
-            transition: transform 0.12s ease, opacity 0.12s ease, color 0.12s ease;
-            -webkit-tap-highlight-color: transparent;
+            scroll-snap-align: center;
+            transition: color 0.12s ease, font-size 0.12s ease;
         }
         .otc-wheel-item.is-near {
-            font-size: 1.0625rem;
-            font-weight: 600;
-            color: var(--text-secondary);
-            opacity: 0.68;
+            color: var(--text-muted);
         }
         .otc-wheel-item.is-selected {
-            font-size: 1.3125rem;
-            font-weight: 800;
             color: var(--primary-dark);
-            opacity: 1;
-            transform: scale(1.05);
-        }
-        #otc-wheel-break .otc-wheel-item.is-selected {
-            font-size: 1.125rem;
-        }
-        .otc-picker-actions { display: flex; margin-top: 18px; }
-        .otc-picker-actions button { width: 100%; min-height: 46px; padding: 12px 20px; border: 1px solid var(--primary); border-radius: 10px; font-size: 0.9375rem; font-weight: 700; font-family: inherit; cursor: pointer; background: var(--primary); color: white; }
-        .lrc-upload {
-            position: relative;
-            border: 2px dashed var(--border);
-            border-radius: 12px;
-            padding: 20px;
-            text-align: center;
-            background: var(--gray-50);
-            cursor: pointer;
-            transition: all 0.2s ease;
-        }
-        .lrc-upload:hover {
-            border-color: var(--primary);
-            background: rgba(20, 93, 160, 0.03);
-        }
-        .lrc-upload__input {
-            position: absolute;
-            inset: 0;
-            width: 100%;
-            height: 100%;
-            opacity: 0;
-            cursor: pointer;
-        }
-        .lrc-upload__content {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 6px;
-            color: var(--text-muted);
-        }
-        .lrc-upload__content svg { color: var(--text-light); }
-        .lrc-upload__title {
-            font-size: 0.875rem;
-            font-weight: 600;
-            color: var(--text-secondary);
-        }
-        .lrc-upload__desc {
-            font-size: 0.75rem;
-            color: var(--text-light);
-            font-weight: 500;
-        }
-        .lrc-preview {
-            position: relative;
-            margin-top: 10px;
-            padding: 10px;
-            background: var(--gray-50);
-            border: 1px solid var(--border-light);
-            border-radius: 10px;
-        }
-        .lrc-preview img {
-            max-width: 100%;
-            max-height: 180px;
-            border-radius: 8px;
-            display: block;
-            margin: 0 auto;
-        }
-        .lrc-file-info {
-            margin-top: 10px;
-            padding: 8px 10px;
-            background: #F8FAFC;
-            border: 1px solid var(--border-light);
-            border-radius: 8px;
-            font-size: 0.75rem;
-            color: var(--text-secondary);
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-        }
-        .lrc-file-info__name {
-            font-weight: 600;
-            color: var(--text-primary);
-            word-break: break-all;
-        }
-        .lrc-file-info__size {
-            color: var(--text-muted);
-        }
-        .lrc-preview__remove {
-            position: absolute;
-            top: 6px;
-            right: 6px;
-            width: 28px;
-            height: 28px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background: var(--white);
-            border: 1px solid var(--border);
-            border-radius: 50%;
-            color: var(--text-muted);
-            cursor: pointer;
-            transition: all 0.2s ease;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-        }
-        .lrc-preview__remove:hover {
-            background: #FEF2F2;
-            border-color: #FECACA;
-            color: var(--error);
-        }
-
-        .section-header-inline {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-        .section-icon {
-            width: 32px;
-            height: 32px;
-            border-radius: 8px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-        }
-        .section-icon svg {
-            width: 16px;
-            height: 16px;
-        }
-        .section-title {
-            margin: 0;
-            font-size: 1rem;
-            font-weight: 800;
-            color: var(--text-primary);
-            letter-spacing: -0.01em;
-            line-height: 1.25;
-        }
-        .section-subtitle {
-            margin: 0;
-            font-size: 0.8125rem;
-            color: var(--text-muted);
-            font-weight: 500;
-            line-height: 1.35;
-        }
-        .icon-navy {
-            background: rgba(10, 61, 98, 0.08);
-            color: var(--primary-dark);
-        }
-
-        .back-btn {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            height: 36px;
-            padding: 0 12px 0 10px;
-            background: var(--white);
-            border: 1px solid var(--border);
-            border-radius: 10px;
-            color: var(--text-muted);
-            text-decoration: none;
-            transition: all 0.15s ease;
-            flex-shrink: 0;
-            box-shadow: 0 1px 2px rgba(0,0,0,0.04);
-            margin-bottom: 16px;
-        }
-        .back-btn:hover {
-            border-color: var(--primary);
-            color: var(--primary);
-            background: var(--gray-50);
-        }
-        .back-btn:hover svg {
-            transform: translateX(-2px);
-        }
-        .back-btn svg {
-            transition: transform 0.2s ease;
-            flex-shrink: 0;
-        }
-        .back-btn-text {
-            font-size: 0.75rem;
-            font-weight: 600;
-            line-height: 1;
-        }
-
-        .otc-alert {
-            display: flex;
-            align-items: flex-start;
-            gap: 10px;
-            padding: 12px 16px;
-            border-radius: 12px;
-            margin-bottom: 16px;
-            font-size: 0.8125rem;
-            font-weight: 500;
-            line-height: 1.5;
-        }
-        .otc-alert svg {
-            flex-shrink: 0;
-            margin-top: 1px;
-        }
-        .otc-alert--error {
-            background: rgba(239, 68, 68, 0.06);
-            border: 1px solid rgba(239, 68, 68, 0.18);
-            color: #b91c1c;
-        }
-
-        .otc-step {
-            background: var(--white);
-            border-radius: 16px;
-            padding: 20px;
-            margin-bottom: 12px;
-            border: 1px solid var(--border-light);
-            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-        }
-        .otc-step__header {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            margin-bottom: 16px;
-        }
-        .otc-step__num {
-            width: 26px;
-            height: 26px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background: var(--primary-dark);
-            color: #fff;
-            border-radius: 50%;
-            font-size: 0.75rem;
-            font-weight: 700;
-            flex-shrink: 0;
-        }
-        .otc-step__title {
-            font-size: 0.9375rem;
-            font-weight: 700;
-            color: var(--text-primary);
-        }
-
-        .otc-field {
-            margin-bottom: 16px;
-        }
-        .otc-field:last-child {
-            margin-bottom: 0;
-        }
-        .otc-step--evidence .otc-field {
-            margin-bottom: 14px;
-        }
-        .otc-step--evidence .otc-field:last-child {
-            margin-bottom: 0;
-        }
-        .otc-label {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            font-size: 0.8125rem;
-            font-weight: 600;
-            color: var(--text-secondary);
-            margin-bottom: 8px;
-        }
-        .otc-required {
-            color: var(--error);
+            font-size: 1.0625rem;
             font-weight: 700;
         }
-        .otc-input-wrap {
-            position: relative;
-        }
-        .otc-input__icon {
-            position: absolute;
-            left: 14px;
-            top: 50%;
-            transform: translateY(-50%);
-            color: var(--text-light);
-            pointer-events: none;
-        }
-        .otc-input {
-            width: 100%;
-            padding: 12px 14px;
-            border: 1.5px solid var(--border);
-            border-radius: 10px;
-            font-size: 0.9375rem;
-            color: var(--text-primary);
-            background: var(--white);
-            transition: all 0.2s ease;
-            outline: none;
-            font-family: inherit;
-        }
-        .otc-input--icon {
-            padding-left: 42px;
-        }
-        .otc-input::placeholder {
-            color: var(--text-light);
-        }
-        .otc-input:focus {
-            border-color: var(--primary);
-            box-shadow: 0 0 0 4px rgba(20, 93, 160, 0.1);
-        }
-        .otc-input--error {
-            border-color: var(--error);
-            box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.08);
-        }
-        .otc-input--error:focus {
-            border-color: var(--error);
-            box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.12);
-        }
-        .otc-error {
-            font-size: 0.75rem;
-            color: var(--error);
-            margin-top: 6px;
-            font-weight: 500;
-            line-height: 1.4;
-        }
-        .otc-textarea {
-            width: 100%;
-            padding: 12px 14px;
-            border: 1.5px solid var(--border);
-            border-radius: 10px;
-            font-size: 0.9375rem;
-            color: var(--text-primary);
-            background: var(--white);
-            transition: all 0.2s ease;
-            outline: none;
-            resize: vertical;
-            min-height: 100px;
-            line-height: 1.5;
-            font-family: inherit;
-        }
-        .otc-textarea::placeholder {
-            color: var(--text-light);
-        }
-        .otc-textarea:focus {
-            border-color: var(--primary);
-            box-shadow: 0 0 0 4px rgba(20, 93, 160, 0.1);
-        }
-
-        .otc-time-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 14px;
-        }
-
-        .otc-time-field-label {
-            display: block;
-            width: auto;
-            height: auto;
-            padding: 0;
-            margin: 0 0 6px;
-            color: var(--text-primary, #1F2937);
-            font-size: 0.8125rem;
-            font-weight: 600;
-        }
-
-        .otc-break-field { margin-top: 14px; }
-        .otc-submit-wrap {
+        .otc-picker-actions {
             display: flex;
-            gap: 10px;
-            margin-top: 20px;
-            padding-top: 16px;
-            border-top: 1px solid var(--border-light);
-        }
-        .otc-btn-submit {
-            flex: 2;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
             gap: 8px;
-            padding: 12px 20px;
-            background: linear-gradient(135deg, var(--primary-dark), var(--primary));
-            color: #fff;
-            border: none;
-            border-radius: 12px;
+            margin-top: 16px;
+        }
+        .otc-picker-btn-cancel {
+            flex: 1;
+            min-height: 42px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            background: var(--white);
+            color: var(--text-secondary);
+            font-family: inherit;
             font-size: 0.875rem;
             font-weight: 600;
             cursor: pointer;
-            transition: all 0.2s ease;
-            box-shadow: 0 4px 12px rgba(10, 61, 98, 0.22);
+        }
+        .otc-picker-btn-save {
+            flex: 1.4;
+            min-height: 42px;
+            border: 0;
+            border-radius: 10px;
+            background: var(--primary);
+            color: #fff;
             font-family: inherit;
+            font-size: 0.875rem;
+            font-weight: 700;
+            cursor: pointer;
         }
-        .otc-btn-submit:hover {
-            box-shadow: 0 6px 20px rgba(10, 61, 98, 0.32);
-            transform: translateY(-1px);
-        }
-        .otc-btn-submit:disabled {
-            background: linear-gradient(135deg, #93c5fd, #60a5fa);
-            cursor: not-allowed;
-            transform: none;
-            box-shadow: none;
+        .otc-picker-btn-save:hover {
+            background: var(--primary-dark);
         }
 
-        .otc-spinner {
-            width: 1rem;
-            height: 1rem;
-            border: 2px solid currentColor;
-            border-right-color: transparent;
-            border-radius: 50%;
-            animation: otc-spinner-spin .75s linear infinite;
-            display: inline-block;
-            vertical-align: middle;
-        }
-        @keyframes otc-spinner-spin {
-            100% { transform: rotate(360deg); }
-        }
-
-        @media (max-width: 639px) {
-            .otc-time-label {
-                display: none;
-            }
-            .otc-step--evidence {
-                padding: 16px;
-                margin-bottom: 10px;
-            }
-        }
-
-        @media (max-width: 480px) {
+        @media (max-width: 359px) {
             .otc-time-grid {
                 grid-template-columns: 1fr;
-                gap: 12px;
+            }
+        }
+
+        @media (min-width: 640px) {
+            .otc-card {
+                padding: 22px 24px;
             }
             .otc-submit-wrap {
-                flex-direction: column;
+                flex-direction: row;
+                justify-content: flex-end;
+                align-items: center;
             }
             .otc-btn-submit {
-                width: 100%;
-                flex: none;
-            }
-            .otc-step {
-                padding: 16px;
+                min-width: 190px;
             }
         }
     </style>

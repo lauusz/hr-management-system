@@ -2,6 +2,10 @@
 
 namespace App\Services\Attendance;
 
+use App\Models\LeaveRequestDay;
+use App\Models\OfficeHoliday;
+use App\Models\User;
+use App\Services\LeaveBalanceService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -11,6 +15,11 @@ class MonthlyAttendanceReportService
         'TELAT' => 'Telat', 'IZIN_TELAT' => 'Izin Telat', 'CUTI' => 'Cuti',
         'SAKIT' => 'Sakit', 'IZIN' => 'Izin', 'CUTI_KHUSUS' => 'Cuti Khusus', 'OFF_SPV' => 'Libur SPV',
     ];
+
+    public static function categoryTotal(string $category, array $entries): float|int
+    {
+        return $category === 'CUTI' ? array_sum(array_column($entries, 'amount')) : count($entries);
+    }
 
     public function calculate(array $userIds, Carbon $start, Carbon $end): array
     {
@@ -26,9 +35,38 @@ class MonthlyAttendanceReportService
             ->join('leave_requests as r', 'r.id', '=', 'd.leave_request_id')
             ->whereIn('r.user_id', $userIds)->where('r.status', 'APPROVED')
             ->whereIn('r.type', $leaveTypes)->whereBetween('d.leave_date', [$from, $to])
-            ->select('r.user_id', 'r.type', 'r.id', 'r.status', 'd.leave_date')->get();
+            ->select('r.user_id', 'r.type', 'r.id', 'r.status', 'd.leave_date', 'd.treatment', 'd.deduction_amount')->get();
+        $cutiUserIds = $days->where('type', 'CUTI')->pluck('user_id')->unique();
+        $cutiUsers = collect();
+        $nonDeductingHolidays = collect();
+        if ($cutiUserIds->isNotEmpty()) {
+            $cutiUsers = User::query()->select('id', 'role')->whereIn('id', $cutiUserIds)->get()->keyBy('id');
+            $nonDeductingHolidays = OfficeHoliday::query()
+                ->where('is_active', true)->where('deducts_leave', false)
+                ->whereBetween('holiday_date', [$from, $to])->get(['holiday_date'])
+                ->keyBy(fn (OfficeHoliday $holiday): string => $holiday->holiday_date->toDateString());
+        }
+        $leaveBalanceService = app(LeaveBalanceService::class);
         foreach ($days as $day) {
             $date = $day->leave_date;
+            if ($day->type === 'CUTI') {
+                $user = $cutiUsers->get($day->user_id);
+                if (! $user || $day->treatment !== LeaveRequestDay::LEAVE_BALANCE || $nonDeductingHolidays->has($date)) {
+                    continue;
+                }
+
+                $dayWeight = $leaveBalanceService->calculateEffectiveDaysForUser($user, $date, $date, false);
+                $amount = min($dayWeight, (float) $day->deduction_amount);
+                if ($amount <= 0) {
+                    continue;
+                }
+
+                // Pengajuan bertumpuk tidak boleh melampaui bobot satu tanggal kerja.
+                $result[$day->user_id]['CUTI'][$date]['amount'] = min(
+                    $dayWeight,
+                    ($result[$day->user_id]['CUTI'][$date]['amount'] ?? 0) + $amount,
+                );
+            }
             $result[$day->user_id][$day->type][$date]['date'] = $date;
             $result[$day->user_id][$day->type][$date]['references'][] = ['id' => $day->id, 'type' => $day->type, 'status' => $day->status];
         }

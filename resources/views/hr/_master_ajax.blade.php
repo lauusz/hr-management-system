@@ -10,6 +10,9 @@
         position: absolute; inset: 0; z-index: 5; display: flex; align-items: flex-start; justify-content: center;
         padding-top: 56px; background: rgba(255, 255, 255, .72); border-radius: inherit;
     }
+    /* Opsi viewportLoader: overlay fixed di luar area hasil, indikator di tengah layar. */
+    .mx-loader--viewport { position: fixed; z-index: 10000; align-items: center; padding-top: 0; border-radius: 0; background: rgba(255, 255, 255, .6); }
+    .mx-loader--viewport[hidden] { display: none; }
     .mx-loader__box {
         display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 999px;
         background: #fff; box-shadow: 0 4px 16px rgba(15, 23, 42, .12); color: #1f2937; font-size: 13.5px; font-weight: 600;
@@ -32,7 +35,8 @@
     (function () {
         if (window.MasterAjax) return;
 
-        // cfg: form, search, regions[0] = area hasil utama (diberi spinner), links (pagination), reset, sync[], onUpdate(doc)
+        // cfg: form, search, regions[0] = area hasil utama (diberi spinner), links (pagination), reset, sync[], onUpdate(doc),
+        // viewportLoader (opsional): true = spinner fixed di tengah layar (overlay di <body>, di luar area hasil)
         window.MasterAjax = {
             init(cfg) {
                 const form = document.querySelector(cfg.form);
@@ -54,6 +58,17 @@
                 let token = 0;
                 let timer = null;
 
+                // Satu overlay dipakai ulang; request pengganti hanya memanggil setBusy(true) lagi, request terbaru yang menyembunyikannya.
+                let viewportLoader = null;
+                if (cfg.viewportLoader) {
+                    viewportLoader = document.createElement('div');
+                    viewportLoader.className = 'mx-loader mx-loader--viewport';
+                    viewportLoader.hidden = true;
+                    viewportLoader.setAttribute('aria-hidden', 'true'); // pengumuman lewat elemen status
+                    viewportLoader.innerHTML = '<span class="mx-loader__box"><span class="mx-spinner"></span><span>Memuat data…</span></span>';
+                    document.body.append(viewportLoader);
+                }
+
                 const regionElements = () => cfg.regions.map((selector) => document.querySelector(selector));
 
                 function setBusy(on) {
@@ -66,12 +81,15 @@
                     });
                     primary.querySelector(':scope > .mx-loader')?.remove();
                     status.textContent = on ? 'Memuat data…' : '';
+                    if (viewportLoader) viewportLoader.hidden = !on;
                     if (on) {
-                        const loader = document.createElement('div');
-                        loader.className = 'mx-loader';
-                        loader.setAttribute('aria-hidden', 'true');
-                        loader.innerHTML = '<span class="mx-loader__box"><span class="mx-spinner"></span><span>Memuat data…</span></span>';
-                        primary.append(loader);
+                        if (!viewportLoader) {
+                            const loader = document.createElement('div');
+                            loader.className = 'mx-loader';
+                            loader.setAttribute('aria-hidden', 'true');
+                            loader.innerHTML = '<span class="mx-loader__box"><span class="mx-spinner"></span><span>Memuat data…</span></span>';
+                            primary.append(loader);
+                        }
                         setBusy.hadFocus = hadFocus;
                     } else if (setBusy.hadFocus) {
                         // Fokus yang hilang karena area ditutup dikembalikan ke area hasil, bukan ke spinner.

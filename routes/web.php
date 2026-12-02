@@ -304,7 +304,9 @@ Route::middleware('auth')->group(function () {
             ->get()
             ->filter(fn (AttendanceEvent $event) => $event->local_occurred_at->toDateString() === now($event->attendanceTimezone())->toDateString());
 
-        return view('dashboard', compact('receivedAssets', 'latestAttendanceEvent', 'todayAttendanceEvents'));
+        $actionState = app(\App\Services\Attendance\AttendanceActionStateService::class)->resolve(auth()->id());
+
+        return view('dashboard', compact('receivedAssets', 'latestAttendanceEvent', 'todayAttendanceEvents', 'actionState'));
     })->name('dashboard');
 
     Route::get('/leave-requests/search-substitute', [LeaveRequestController::class, 'searchSubstitute'])
@@ -465,6 +467,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/hr/schedules', [ScheduleController::class, 'index'])->name('hr.schedules.index');
         Route::get('/hr/work-schedules', [WorkScheduleController::class, 'index'])->name('hr.work-schedules.index');
         Route::get('/hr/work-schedules/preview', [WorkScheduleController::class, 'preview'])->name('hr.work-schedules.preview');
+        Route::get('/hr/work-schedules/employees', [WorkScheduleController::class, 'employees'])->name('hr.work-schedules.employees');
+        Route::get('/hr/work-schedules/locations', [WorkScheduleController::class, 'locations'])->name('hr.work-schedules.locations');
         Route::post('/hr/work-schedules', [WorkScheduleController::class, 'store'])->name('hr.work-schedules.store');
         Route::get('/hr/work-schedules/edit', [WorkScheduleController::class, 'edit'])->name('hr.work-schedules.edit');
         Route::post('/hr/work-schedules/update', [WorkScheduleController::class, 'update'])->name('hr.work-schedules.update');

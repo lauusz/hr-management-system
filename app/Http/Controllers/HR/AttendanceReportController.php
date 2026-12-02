@@ -103,7 +103,7 @@ class AttendanceReportController extends Controller
         return response()->json([
             'employee' => $employee->name, 'category' => MonthlyAttendanceReportService::CATEGORIES[$data['category']],
             'start' => $start->toDateString(), 'end' => $end->toDateString(),
-            'total' => count($entries), 'entries' => array_values($entries),
+            'total' => MonthlyAttendanceReportService::categoryTotal($data['category'], $entries), 'entries' => array_values($entries),
             'incomplete' => $data['category'] === 'TELAT' && ($result['incomplete'] ?? false),
             'leave_balance' => $data['category'] === 'CUTI' ? (float) ($employee->leave_balance ?? 0) : null,
         ]);

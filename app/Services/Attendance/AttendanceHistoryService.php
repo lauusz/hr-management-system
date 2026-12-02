@@ -103,14 +103,15 @@ class AttendanceHistoryService
 
     private function resolveWorkDate(AttendanceEvent $event): Carbon
     {
+        // Tanggal kerja tersimpan (snapshot) menang, agar Clock Out lembur lewat tengah malam tetap di shift asalnya.
+        if ($event->work_date !== null) {
+            return $event->work_date->copy()->startOfDay();
+        }
+
         $isOvernight = (bool) ($event->is_overnight ?? $event->attendanceShift?->is_overnight);
 
         if (! $isOvernight) {
             return $event->local_occurred_at->copy()->startOfDay();
-        }
-
-        if ($event->work_date !== null) {
-            return $event->work_date->copy()->startOfDay();
         }
 
         $date = $event->local_occurred_at->copy()->startOfDay();

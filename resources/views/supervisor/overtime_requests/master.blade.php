@@ -34,42 +34,15 @@
     @endif
 
     {{-- ============================================== --}}
-    {{-- STATS ROW                                    --}}
-    {{-- ============================================== --}}
-    <div class="som-stats" data-supervisor-overtime-stats>
-        <div class="som-stat">
-            <div class="som-stat-value">{{ $overtimes->total() }}</div>
-            <div class="som-stat-label">Total</div>
-        </div>
-        <div class="som-stat-divider"></div>
-        <div class="som-stat">
-            <div class="som-stat-value som-stat-value--warning">
-                {{ $overtimes->where('status', \App\Models\OvertimeRequest::STATUS_PENDING_SUPERVISOR)->count() }}
-            </div>
-            <div class="som-stat-label">Menunggu</div>
-        </div>
-        <div class="som-stat-divider"></div>
-        <div class="som-stat">
-            <div class="som-stat-value som-stat-value--success">
-                {{ $overtimes->whereIn('status', [\App\Models\OvertimeRequest::STATUS_APPROVED_SUPERVISOR, \App\Models\OvertimeRequest::STATUS_APPROVED_HRD])->count() }}
-            </div>
-            <div class="som-stat-label">Disetujui</div>
-        </div>
-        <div class="som-stat-divider"></div>
-        <div class="som-stat">
-            <div class="som-stat-value som-stat-value--error">
-                {{ $overtimes->where('status', \App\Models\OvertimeRequest::STATUS_REJECTED)->count() }}
-            </div>
-            <div class="som-stat-label">Ditolak</div>
-        </div>
-    </div>
-
-    {{-- ============================================== --}}
     {{-- FILTER CARD                                  --}}
     {{-- ============================================== --}}
     @php
-        $hasAdvancedFilter = request()->filled('date_range') || request()->filled('status');
-        $activeFilterCount = collect([request('date_range'), request('status')])->filter()->count();
+        $monthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+        $startMonth = $periodMonth === 1 ? 12 : $periodMonth - 1;
+        $startYear = $periodMonth === 1 ? $periodYear - 1 : $periodYear;
+        $periodText = '26 '.$monthNames[$startMonth - 1].($startYear !== $periodYear ? ' '.$startYear : '').'–25 '.$monthNames[$periodMonth - 1].' '.$periodYear;
+        $activeFilterCount = (int) $dateFilterActive + (int) request()->filled('status');
+        $hasAdvancedFilter = $activeFilterCount > 0;
         $statusLabels = [
             \App\Models\OvertimeRequest::STATUS_PENDING_SUPERVISOR => 'Menunggu Approval',
             \App\Models\OvertimeRequest::STATUS_APPROVED_SUPERVISOR => 'Disetujui',
@@ -79,13 +52,14 @@
         ];
     @endphp
     <div class="lm-filter-card">
-        <form method="GET" action="{{ route('supervisor.overtime-requests.master') }}" id="filterForm" data-has-filters="{{ $hasAdvancedFilter ? '1' : '0' }}">
+        <form method="GET" action="{{ route('supervisor.overtime-requests.master') }}" id="filterForm">
             <div class="lm-search-row">
                 <div class="lm-search-input-wrap">
                     <svg class="lm-search-icon" width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    <input type="hidden" name="user_id" id="som-user-id" value="{{ $selectedUserId ?? '' }}">
                     <input type="search" id="q" name="q" value="{{ request('q') }}" placeholder="Cari nama karyawan..." autocomplete="off" class="lm-search-input" aria-label="Cari nama karyawan">
                 </div>
-                <a href="{{ route('supervisor.overtime-requests.master') }}" id="searchReset" class="lm-btn-reset" @if(!request('q') && !$hasAdvancedFilter) hidden @endif>
+                <a href="{{ route('supervisor.overtime-requests.master') }}" id="searchReset" class="lm-btn-reset" @if(trim((string) request('q')) === '' && empty($selectedUserId) && !$hasAdvancedFilter) hidden @endif>
                     <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                     Reset
                 </a>
@@ -98,8 +72,29 @@
             <div class="lm-filter-panel" id="filterPanel" @if(!$hasAdvancedFilter) hidden @endif>
                 <div class="lm-filter-grid">
                     <div class="lm-filter-group">
-                        <label class="lm-filter-label" for="date_range">Tanggal Lembur</label>
-                        <input type="text" id="date_range" name="date_range" value="{{ request('date_range') }}" placeholder="Pilih rentang tanggal" class="lm-filter-input" autocomplete="off">
+                        <label class="lm-filter-label" for="date_mode">Tanggal Lembur</label>
+                        <select name="date_mode" id="date_mode" class="lm-filter-input">
+                            <option value="period" @selected($dateMode === 'period')>Berdasarkan Periode</option>
+                            <option value="manual" @selected($dateMode === 'manual')>Rentang Manual</option>
+                        </select>
+                        <div data-date-mode-panel="period" @if($dateMode !== 'period') hidden @endif>
+                            <div class="lm-period-selects">
+                                <select name="period_month" id="period_month" class="lm-filter-input" aria-label="Bulan periode" @disabled($dateMode !== 'period')>
+                                    @foreach($monthNames as $i => $monthName)
+                                        <option value="{{ $i + 1 }}" @selected($periodMonth === $i + 1)>{{ $monthName }}</option>
+                                    @endforeach
+                                </select>
+                                <select name="period_year" id="period_year" class="lm-filter-input" aria-label="Tahun periode" @disabled($dateMode !== 'period')>
+                                    @for($y = 2020; $y <= max(now()->year + 1, $periodYear); $y++)
+                                        <option value="{{ $y }}" @selected($periodYear === $y)>{{ $y }}</option>
+                                    @endfor
+                                </select>
+                            </div>
+                            <p class="lm-period-range" id="lm-period-range">{{ $periodText }}</p>
+                        </div>
+                        <div data-date-mode-panel="manual" @if($dateMode !== 'manual') hidden @endif>
+                            <input type="text" id="date_range" name="date_range" value="{{ $overtimeDateRange ?? '' }}" placeholder="Pilih rentang tanggal" class="lm-filter-input" autocomplete="off" aria-label="Rentang tanggal lembur" @disabled($dateMode !== 'manual')>
+                        </div>
                     </div>
                     <div class="lm-filter-group">
                         <label class="lm-filter-label" for="status">Status</label>
@@ -115,12 +110,70 @@
             </div>
         </form>
     </div>
-    <p id="searchError" class="lm-search-error" role="alert" hidden>Pencarian gagal. Silakan coba lagi atau tekan Enter untuk memuat ulang.</p>
 
     {{-- ============================================== --}}
     {{-- TABLE CARD                                   --}}
     {{-- ============================================== --}}
-    <div data-supervisor-overtime-results aria-live="polite">
+    <div data-supervisor-overtime-results aria-live="polite" aria-busy="false">
+
+    @if($dateError ?? null)
+        <p class="som-date-error" role="alert">{{ $dateError }}</p>
+    @endif
+
+    @if($approvedRecap ?? null)
+        @php
+            $formatRecap = fn (int $m) => intdiv($m, 60) > 0
+                ? intdiv($m, 60).' jam'.($m % 60 ? ' '.($m % 60).' menit' : '')
+                : ($m ? $m.' menit' : '0 jam');
+            // Versi singkat untuk mobile (26j 30m, 38j, 30m, 0j); versi lengkap tetap untuk desktop dan pembaca layar.
+            $formatShort = fn (int $m) => intdiv($m, 60) > 0
+                ? intdiv($m, 60).'j'.($m % 60 ? ' '.($m % 60).'m' : '')
+                : ($m ? $m.'m' : '0j');
+            $duration = fn (int $m) => new \Illuminate\Support\HtmlString('<span class="som-dur-full">'.e($formatRecap($m)).'</span><span class="som-dur-short" aria-hidden="true">'.e($formatShort($m)).'</span>');
+        @endphp
+        <h2 class="som-section-heading som-section-heading--recap">Total Lembur Disetujui</h2>
+        <div class="som-card som-card--table som-card--recap">
+            <div class="som-table-wrapper">
+                <table class="som-recap-table">
+                    <thead>
+                        <tr>
+                            <th>Nama</th>
+                            <th>Total Lembur</th>
+                            <th>Total Jam Senin–Sabtu</th>
+                            <th>Total Jam Minggu</th>
+                            <th>Grand Total (Jam)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($approvedRecap as $row)
+                            <tr class="som-recap-row">
+                                <td class="som-recap-name" data-label="Nama">
+                                    <a href="{{ request()->fullUrlWithQuery(['user_id' => $row['user_id'], 'q' => $row['name'], 'page' => null, 'recap_page' => null]) }}" class="som-recap-link" data-recap-employee data-user-id="{{ $row['user_id'] }}" data-name="{{ $row['name'] }}">
+                                        <span>{{ $row['name'] }}</span>
+                                        <svg class="som-recap-chevron" width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                                    </a>
+                                </td>
+                                <td class="som-recap-count" data-label="Total Lembur">{{ $row['count'] }}<span class="som-recap-unit" aria-hidden="true">x</span></td>
+                                <td class="som-recap-weekdays" data-label="Sen–Sab">{{ $duration($row['weekdays']) }}</td>
+                                <td class="som-recap-sunday" data-label="Minggu">{{ $duration($row['sunday']) }}</td>
+                                <td class="som-recap-total" data-label="Grand Total"><span class="som-recap-total-pill">{{ $duration($row['total']) }}</span></td>
+                            </tr>
+                        @empty
+                            <tr class="som-recap-empty-row"><td colspan="5" class="som-recap-empty">Tidak ada lembur Disetujui pada rentang dan pencarian ini.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        @if($approvedRecap->hasPages())
+            <div class="som-pagination som-pagination--recap">
+                <x-pagination :items="$approvedRecap" :preserve-query="true" />
+            </div>
+        @endif
+    @endif
+
+    <h2 class="som-section-heading">Riwayat Lembur</h2>
+
     <div class="som-card som-card--table">
         <div class="som-table-wrapper">
             <table class="som-table">
@@ -190,6 +243,7 @@
                             <td class="som-row-action som-text-right">
                                 <a href="{{ route('supervisor.overtime-requests.show', $overtime->id) }}" class="som-action-link">
                                     Detail
+                                    <svg class="som-action-chevron" width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 5l7 7-7 7"/></svg>
                                 </a>
                             </td>
                         </tr>
@@ -222,7 +276,6 @@
 
     <link rel="stylesheet" href="{{ asset('vendor/flatpickr/4.6.13/flatpickr.min.css') }}">
     <script src="{{ asset('vendor/flatpickr/4.6.13/flatpickr.min.js') }}"></script>
-    <script src="{{ asset('vendor/jquery/3.7.1/jquery.min.js') }}"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             flatpickr("#date_range", {
@@ -233,72 +286,72 @@
             });
         });
     </script>
+    @include('hr._master_ajax')
     <script data-supervisor-overtime-search>
-        (function ($) {
-            const form = $('#filterForm');
-            const input = $('#q');
-            const panel = $('#filterPanel');
-            const toggle = $('#filterToggle');
-            const badge = $('#filterBadge');
-            const reset = $('#searchReset');
-            const error = $('#searchError');
-            let timer;
-            let request;
-            let version = 0;
+        (() => {
+            const form = document.getElementById('filterForm');
+            const panel = document.getElementById('filterPanel');
+            const toggle = document.getElementById('filterToggle');
+            const badge = document.getElementById('filterBadge');
+            if (!form || !panel || !toggle || !badge) return;
 
-            function cancelSearch() {
-                version++;
-                clearTimeout(timer);
-                if (request) request.abort();
-                request = null;
-            }
-
-            toggle.on('click', function () {
-                const open = panel.prop('hidden');
-                panel.prop('hidden', !open);
-                toggle.attr('aria-expanded', String(open)).toggleClass('active', open);
+            toggle.addEventListener('click', () => {
+                panel.hidden = !panel.hidden;
+                toggle.setAttribute('aria-expanded', String(!panel.hidden));
+                toggle.classList.toggle('active', !panel.hidden || !badge.hidden);
             });
 
-            form.on('change', function (event) {
-                if (event.target !== input[0]) cancelSearch();
+            // Mode tanggal: hanya input mode aktif yang tampil dan ikut terkirim.
+            const modeSelect = document.getElementById('date_mode');
+            const monthSelect = document.getElementById('period_month');
+            const yearSelect = document.getElementById('period_year');
+            const rangeText = document.getElementById('lm-period-range');
+            const monthNames = @json($monthNames);
+            const updatePeriodText = () => {
+                const m = Number(monthSelect.value), y = Number(yearSelect.value);
+                if (!m || !y) return;
+                const startMonth = m === 1 ? 12 : m - 1, startYear = m === 1 ? y - 1 : y;
+                rangeText.textContent = `26 ${monthNames[startMonth - 1]}${startYear !== y ? ' ' + startYear : ''}–25 ${monthNames[m - 1]} ${y}`;
+            };
+            const applyDateMode = () => {
+                form.querySelectorAll('[data-date-mode-panel]').forEach((p) => {
+                    const active = p.dataset.dateModePanel === modeSelect.value;
+                    p.hidden = !active;
+                    p.querySelectorAll('select, input').forEach((control) => { control.disabled = !active; });
+                });
+                updatePeriodText();
+            };
+            modeSelect.addEventListener('change', applyDateMode);
+            monthSelect.addEventListener('change', updatePeriodText);
+            yearSelect.addEventListener('change', updatePeriodText);
+
+            const ajax = MasterAjax.init({
+                form: '#filterForm',
+                search: '#q',
+                regions: ['[data-supervisor-overtime-results]'],
+                links: '[data-supervisor-overtime-results] .som-pagination a[href]',
+                reset: '#searchReset',
+                viewportLoader: true,
+                sync: ['#searchReset', '#filterBadge'],
+                onUpdate() {
+                    applyDateMode(); // setelah Reset, kontrol disalin dari server
+                    toggle.classList.toggle('active', !panel.hidden || !badge.hidden);
+                },
             });
 
-            input.on('input', function () {
-                cancelSearch();
-                reset.prop('hidden', !input.val() && form[0].dataset.hasFilters !== '1');
-                error.prop('hidden', true);
-                const currentVersion = version;
-                timer = setTimeout(function () {
-                    const url = new URL(form[0].action, window.location.origin);
-                    url.search = form.serialize();
-                    url.searchParams.delete('page');
-                    request = $.ajax({ url: url.toString(), headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-                        .done(function (html) {
-                            if (currentVersion !== version) return;
-                            const page = new DOMParser().parseFromString(html, 'text/html');
-                            const selectors = ['[data-supervisor-overtime-stats]', '[data-supervisor-overtime-results]'];
-                            const fragments = selectors.map(function (selector) {
-                                return [document.querySelector(selector), page.querySelector(selector)];
-                            });
-                            if (fragments.some(function (fragment) { return !fragment[0] || !fragment[1]; })) {
-                                error.prop('hidden', false);
-                                return;
-                            }
-                            fragments.forEach(function (fragment) { fragment[0].innerHTML = fragment[1].innerHTML; });
-                            const filterCount = ['date_range', 'status'].filter(function (name) {
-                                return url.searchParams.get(name);
-                            }).length;
-                            form[0].dataset.hasFilters = filterCount ? '1' : '0';
-                            badge.text(filterCount).prop('hidden', !filterCount);
-                            reset.prop('hidden', !input.val() && !filterCount);
-                            window.history.replaceState(null, '', url);
-                        })
-                        .fail(function (_xhr, status) {
-                            if (status !== 'abort' && currentVersion === version) error.prop('hidden', false);
-                        });
-                }, 350);
+            // Nama pada rekap memilih karyawan tepat (user_id); mengetik manual melepas pilihan.
+            const userIdInput = document.getElementById('som-user-id');
+            const searchInput = document.getElementById('q');
+            searchInput.addEventListener('input', () => { userIdInput.value = ''; });
+            document.addEventListener('click', (event) => {
+                const link = event.target.closest('a[data-recap-employee]');
+                if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !ajax) return;
+                event.preventDefault();
+                searchInput.value = link.dataset.name;
+                userIdInput.value = link.dataset.userId;
+                ajax.load(new URL(link.href, window.location.href));
             });
-        })(jQuery);
+        })();
     </script>
 
     <style>
@@ -323,10 +376,150 @@
         .lm-filter-actions { display: flex; justify-content: flex-end; }
         .lm-btn-apply { padding: 10px 20px; background: var(--primary); color: #fff; border: none; border-radius: 10px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
         .lm-btn-apply:hover { background: var(--primary-dark); }
+        .lm-period-selects { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; margin-top: 6px; }
+        .lm-period-range { margin: 6px 0 0; color: var(--text-muted); font-size: 12px; font-weight: 500; }
+        .lm-filter-group > [data-date-mode-panel] { margin-top: 2px; }
+        .lm-filter-group > [data-date-mode-panel][hidden] { display: none; }
+        .som-section-heading { margin: 0 0 10px; color: var(--text-primary, #111827); font-size: 14px; font-weight: 800; }
+        .som-date-error { margin: 0 0 16px; padding: 10px 14px; color: #b91c1c; font-size: 13px; font-weight: 600; background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.25); border-radius: 12px; }
+        .som-recap-table { width: 100%; border-collapse: collapse; }
+        .som-recap-table th { padding: 10px 14px; color: var(--text-muted, #6B7280); font-size: 11px; font-weight: 700; text-align: left; text-transform: uppercase; letter-spacing: 0.05em; background: var(--gray-50, #F5F7FA); border-bottom: 1px solid var(--border, #E5E7EB); }
+        .som-recap-table td { padding: 10px 14px; color: var(--text-primary, #1f2937); font-size: 13px; font-weight: 600; border-bottom: 1px solid var(--border-light, #E5E7EB); }
+        .som-recap-table tbody tr:last-child td { border-bottom: none; }
+        .som-recap-table th:nth-child(n+2), .som-recap-table td:nth-child(n+2) { text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .som-recap-table td:last-child { font-weight: 800; }
+        .som-recap-name { min-width: 120px; overflow-wrap: anywhere; }
+        .som-recap-link { color: inherit; text-decoration: none; }
+        .som-recap-link:hover, .som-recap-link:focus-visible { color: #145da0; text-decoration: underline; outline: none; }
+        .som-recap-chevron, .som-recap-unit, .som-action-chevron { display: none; }
+        .som-recap-empty { color: var(--text-muted, #6B7280) !important; font-weight: 500 !important; text-align: center !important; }
+        .som-pagination.som-pagination--recap { margin: -4px 0 16px; }
+        /* Tablet rekap: card tetap putih dengan scroll horizontal bila perlu. */
+        @media (max-width: 1024px) {
+            .som-card.som-card--recap { background: var(--white, #FFFFFF); border: 1px solid var(--border-light, #E5E7EB); border-radius: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); overflow: hidden; }
+            .som-card--recap .som-table-wrapper { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        }
+        .som-dur-short { display: none; }
+        @media (max-width: 640px) {
+            .som-dur-short { display: inline; white-space: nowrap; }
+            .som-dur-full { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+            .som-card.som-card--recap { background: transparent; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
+            .som-card--recap .som-table-wrapper { overflow: visible; }
+            .som-recap-table { display: block; }
+            .som-recap-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+            .som-recap-table tbody { display: flex; flex-direction: column; gap: 10px; }
+            .som-recap-table tbody .som-recap-row {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                grid-template-areas: "name name total" "count weekdays sunday";
+                gap: 10px 8px;
+                align-items: center;
+                padding: 14px;
+                background: var(--white, #FFFFFF);
+                border: 1px solid var(--border, #E5E7EB);
+                border-radius: 14px;
+                box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+            }
+            .som-recap-table tbody .som-recap-row td {
+                display: block;
+                min-width: 0;
+                padding: 0;
+                border: 0;
+                font-size: 13px;
+            }
+            .som-recap-table tbody .som-recap-row .som-recap-name {
+                grid-area: name;
+                min-width: 0;
+                width: auto;
+                text-align: left;
+            }
+            .som-recap-link {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                min-height: 36px;
+                font-size: 14px;
+                font-weight: 700;
+                color: var(--text-primary, #111827);
+                line-height: 1.3;
+                overflow-wrap: anywhere;
+            }
+            .som-recap-chevron {
+                display: inline-block;
+                flex-shrink: 0;
+                color: var(--text-light, #9CA3AF);
+            }
+            .som-recap-table tbody .som-recap-row .som-recap-total {
+                grid-area: total;
+                justify-self: end;
+                text-align: right;
+            }
+            .som-recap-total::before {
+                content: attr(data-label);
+                display: block;
+                margin-bottom: 3px;
+                font-size: 9.5px;
+                font-weight: 700;
+                letter-spacing: 0.04em;
+                text-transform: uppercase;
+                color: var(--text-muted, #6B7280);
+            }
+            .som-recap-total-pill {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                padding: 4px 10px;
+                border-radius: 999px;
+                background: rgba(20, 93, 160, 0.1);
+                color: var(--primary-dark, #0A3D62);
+                font-size: 12.5px;
+                font-weight: 800;
+                white-space: nowrap;
+            }
+            .som-recap-table tbody .som-recap-row .som-recap-count { grid-area: count; }
+            .som-recap-table tbody .som-recap-row .som-recap-weekdays { grid-area: weekdays; }
+            .som-recap-table tbody .som-recap-row .som-recap-sunday { grid-area: sunday; }
+            .som-recap-table tbody .som-recap-row .som-recap-count,
+            .som-recap-table tbody .som-recap-row .som-recap-weekdays,
+            .som-recap-table tbody .som-recap-row .som-recap-sunday {
+                padding: 8px 6px;
+                background: var(--gray-100, #F8FAFC);
+                border: 1px solid #EEF2F6;
+                border-radius: 10px;
+                text-align: center;
+                font-size: 13px;
+                font-weight: 700;
+                color: var(--text-primary, #111827);
+                white-space: nowrap;
+            }
+            .som-recap-count::before,
+            .som-recap-weekdays::before,
+            .som-recap-sunday::before {
+                content: attr(data-label);
+                display: block;
+                margin-bottom: 3px;
+                font-size: 9.5px;
+                font-weight: 700;
+                letter-spacing: 0.03em;
+                text-transform: uppercase;
+                color: var(--text-muted, #6B7280);
+            }
+            .som-recap-unit { display: inline; }
+            .som-recap-empty-row { display: block; }
+            .som-recap-empty-row .som-recap-empty {
+                display: block;
+                padding: 20px 16px;
+                background: var(--white, #FFFFFF);
+                border: 1px solid var(--border, #E5E7EB);
+                border-radius: 14px;
+                font-size: 13px;
+            }
+            .som-pagination.som-pagination--recap { margin: 4px 0 16px; }
+        }
         .lm-search-error { color: #b91c1c; font-size: 13px; margin: 0 0 12px; }
         @media (min-width: 480px) {
             .lm-search-row { flex-direction: row; align-items: center; flex-wrap: wrap; padding: 16px 20px; } .lm-search-input-wrap { min-width: 260px; }
-            .lm-filter-panel { padding: 16px 20px; } .lm-filter-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px 16px; align-items: end; } .lm-filter-actions { grid-column: 1 / -1; }
+            .lm-filter-panel { padding: 16px 20px; } .lm-filter-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px 16px; align-items: start; } .lm-filter-actions { grid-column: 1 / -1; }
         }
         @media (min-width: 768px) { .lm-filter-grid { grid-template-columns: repeat(3, 1fr); } }
         /* ========================================== */
@@ -390,52 +583,6 @@
             line-height: 1.35;
         }
         .icon-navy { background: rgba(10, 61, 98, 0.08); color: var(--primary-dark, #0A3D62); }
-
-        /* ========================================== */
-        /* STATS ROW                                  */
-        /* ========================================== */
-        .som-stats {
-            display: flex;
-            align-items: center;
-            gap: 1px;
-            background: var(--border-light, #E5E7EB);
-            border-radius: 16px;
-            overflow: hidden;
-            margin-bottom: 16px;
-            border: 1px solid var(--border-light, #E5E7EB);
-        }
-        .som-stat {
-            flex: 1;
-            background: var(--white, #FFFFFF);
-            padding: 10px 4px;
-            text-align: center;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 3px;
-            min-width: 0;
-        }
-        .som-stat-value {
-            font-size: 1.0625rem;
-            font-weight: 700;
-            color: var(--text-primary, #111827);
-            line-height: 1;
-        }
-        .som-stat-value--success { color: var(--success, #22C55E); }
-        .som-stat-value--warning { color: var(--warning, #F59E0B); }
-        .som-stat-value--error   { color: var(--error, #EF4444); }
-        .som-stat-label {
-            font-size: 0.5625rem;
-            font-weight: 600;
-            color: var(--text-muted, #6B7280);
-            text-transform: uppercase;
-            letter-spacing: 0.02em;
-            line-height: 1.2;
-        }
-        .som-stat-divider {
-            display: none;
-        }
-
         /* ========================================== */
         /* CARDS                                      */
         /* ========================================== */
@@ -634,34 +781,6 @@
         /* ========================================== */
         /* RESPONSIVE                                 */
         /* ========================================== */
-        @media (min-width: 480px) {
-            .som-stats {
-                display: flex;
-                align-items: center;
-                background: var(--white, #FFFFFF);
-                padding: 14px 20px;
-            }
-            .som-stat {
-                flex: 1;
-                padding: 0;
-                gap: 4px;
-            }
-            .som-stat-value {
-                font-size: 1.375rem;
-            }
-            .som-stat-label {
-                font-size: 0.6875rem;
-                letter-spacing: 0.04em;
-            }
-            .som-stat-divider {
-                display: block;
-                width: 1px;
-                height: 36px;
-                background: var(--border, #D1D5DB);
-                flex-shrink: 0;
-            }
-        }
-
         @media (min-width: 768px) {
             .som-table tbody td {
                 padding: 16px;
@@ -674,6 +793,25 @@
         @media (max-width: 1024px) {
             .lm-search-input, .lm-filter-input { font-size: 16px; }
             .lm-btn-reset, .lm-btn-toggle-filter, .lm-btn-apply { min-height: 44px; }
+            .som-section-heading {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                margin: 18px 0 10px;
+                font-size: 13.5px;
+                font-weight: 800;
+                color: var(--primary-dark, #0A3D62);
+                letter-spacing: -0.01em;
+            }
+            .som-section-heading::before {
+                content: '';
+                width: 3px;
+                height: 14px;
+                border-radius: 999px;
+                background: var(--primary, #145DA0);
+                flex-shrink: 0;
+            }
+            .som-section-heading--recap { margin-top: 4px; }
             .som-card--table { background: transparent; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
             .som-table-wrapper { overflow: visible; }
             .som-table { display: block; min-width: 0; }
@@ -684,36 +822,113 @@
                 position: relative;
                 grid-template-columns: repeat(2, minmax(0, 1fr));
                 grid-template-areas: "employee employee" "status status" "overtime submitted" "duration action";
-                gap: 12px;
-                padding: 16px;
+                gap: 10px;
+                padding: 14px;
                 background: var(--white, #fff);
-                border: 1px solid var(--border-light, #E5E7EB);
-                border-radius: 16px;
-                box-shadow: 0 1px 3px rgba(0,0,0,.04);
+                border: 1px solid var(--border, #E5E7EB);
+                border-radius: 14px;
+                box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
             }
             .som-table tbody td { display: block; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
             .som-table tbody tr:hover td { background: transparent; }
-            .som-row-number { position: absolute; top: 16px; right: 16px; }
-            .som-row-employee { grid-area: employee; padding-right: 36px !important; }
-            .som-row-status { grid-area: status; }
+            .som-row-number {
+                position: absolute;
+                top: 14px;
+                right: 14px;
+                padding: 2px 7px;
+                border-radius: 999px;
+                background: var(--gray-50, #F5F7FA);
+                border: 1px solid var(--border, #E5E7EB);
+                font-size: 11px;
+                font-weight: 700;
+                color: var(--text-muted, #6B7280);
+                line-height: 1.4;
+            }
+            .som-row-number::before { content: '#'; }
+            .som-row-employee { grid-area: employee; padding-right: 44px !important; }
+            .som-row-status { grid-area: status; margin-top: -2px; }
             .som-row-overtime { grid-area: overtime; }
             .som-row-submitted { grid-area: submitted; }
-            .som-row-duration { grid-area: duration; }
-            .som-row-action { grid-area: action; align-self: end; }
+            .som-row-overtime, .som-row-submitted {
+                padding: 9px 11px;
+                background: var(--gray-100, #F8FAFC);
+                border: 1px solid #EEF2F6;
+                border-radius: 10px;
+            }
+            .som-row-duration { grid-area: duration; align-self: center; }
+            .som-row-action { grid-area: action; align-self: end; display: flex; justify-content: flex-end; }
             .som-row-overtime::before, .som-row-submitted::before, .som-row-duration::before {
                 display: block; margin-bottom: 4px; color: var(--text-muted, #6B7280);
-                font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+                font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
             }
             .som-row-overtime::before { content: 'Tgl Lembur'; }
             .som-row-submitted::before { content: 'Tgl Pengajuan'; }
             .som-row-duration::before { content: 'Durasi'; }
-            .som-employee-name { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
-            .som-employee-role { overflow-wrap: anywhere; }
-            .som-badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+            .som-employee-avatar { width: 38px; height: 38px; border-radius: 10px; font-size: 0.9rem; }
+            .som-employee-name { font-size: 0.9rem; font-weight: 700; line-height: 1.3; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+            .som-employee-role { font-size: 12px; overflow-wrap: anywhere; }
+            .som-row-overtime .som-text-date { display: block; font-size: 13px; font-weight: 700; line-height: 1.3; }
+            .som-row-submitted { font-size: 13px; font-weight: 600; color: var(--text-secondary, #374151); line-height: 1.3; }
+            .som-text-xs { font-size: 11.5px; margin-top: 3px; font-weight: 500; }
+            .som-duration {
+                padding: 4px 10px;
+                border-radius: 8px;
+                font-size: 12.5px;
+                font-weight: 700;
+                background: rgba(20, 93, 160, 0.07);
+                color: var(--primary-dark, #0A3D62);
+                border-color: rgba(20, 93, 160, 0.14);
+            }
+            .som-badge { max-width: 100%; padding: 4px 10px; font-size: 11px; white-space: normal; overflow-wrap: anywhere; }
             .som-badge svg { flex-shrink: 0; }
-            .som-action-link { min-height: 44px; }
+            .som-action-link {
+                gap: 5px;
+                min-height: 40px;
+                padding: 8px 14px;
+                border-radius: 10px;
+                border-color: rgba(20, 93, 160, 0.25);
+                background: rgba(20, 93, 160, 0.04);
+                font-size: 12.5px;
+                font-weight: 700;
+            }
+            .som-action-link:active { transform: scale(0.98); }
+            .som-action-chevron { display: inline-block; flex-shrink: 0; }
             .som-empty-row { display: block; }
-            .som-empty { background: var(--white, #fff); border: 1px solid var(--border-light, #E5E7EB); border-radius: 16px; }
+            .som-empty { background: var(--white, #fff); border: 1px solid var(--border, #E5E7EB); border-radius: 14px; padding: 36px 20px; }
+        }
+
+        @media (max-width: 640px) {
+            .lm-filter-card { border-radius: 14px; margin-bottom: 14px; }
+            .lm-search-row { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; }
+            .lm-search-input-wrap { flex: 1 1 175px; min-width: 0; }
+            .lm-search-icon { left: 12px; }
+            .lm-search-input { padding: 10px 12px 10px 38px; border-radius: 10px; }
+            .lm-btn-reset, .lm-btn-toggle-filter { padding: 10px 14px; border-radius: 10px; font-weight: 600; flex: 0 0 auto; }
+            .lm-filter-panel { padding: 12px; }
+            .lm-filter-grid { gap: 12px; }
+            .lm-period-range {
+                display: inline-flex;
+                align-items: center;
+                margin-top: 8px;
+                padding: 5px 10px;
+                border-radius: 8px;
+                background: rgba(20, 93, 160, 0.06);
+                color: var(--primary-dark, #0A3D62);
+                font-size: 12px;
+                font-weight: 600;
+            }
+            .lm-filter-actions { width: 100%; }
+            .lm-btn-apply { width: 100%; border-radius: 10px; }
+            .som-alert { padding: 10px 12px; font-size: 12.5px; margin-bottom: 12px; }
+            .som-pagination { margin-top: 16px; }
+            .section-title { font-size: 0.95rem; }
+            .section-subtitle { font-size: 0.75rem; }
+        }
+
+        @media (max-width: 360px) {
+            .som-table tbody .som-data-row {
+                grid-template-areas: "employee employee" "status status" "overtime overtime" "submitted submitted" "duration action";
+            }
         }
 
     </style>

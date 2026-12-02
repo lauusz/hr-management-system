@@ -581,7 +581,7 @@
 
                     <div class="pesona-current-photo-box">
                         @if($item->image_path)
-                            <img class="pesona-current-photo" src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($item->image_path) }}" alt="Foto {{ $item->name }}">
+                            <img class="pesona-current-photo" src="{{ asset('storage/'.$item->image_path) }}" alt="Foto {{ $item->name }}">
                             <div>
                                 <div style="font-size:12px;font-weight:700;color:#0F172A">Foto Saat Ini</div>
                                 <div style="font-size:11px;color:#64748B">Unggah foto baru di bawah bila ingin mengganti.</div>

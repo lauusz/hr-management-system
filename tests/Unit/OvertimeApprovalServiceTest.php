@@ -67,11 +67,33 @@ it('records the cancellation actor and time while retaining previous notes', fun
         $actor = (new User)->forceFill(['id' => 10, 'name' => 'Sinta', 'role' => UserRole::SUPERVISOR]);
         $request = Mockery::mock(OvertimeRequest::class)->makePartial();
         $request->forceFill(['status' => OvertimeRequest::STATUS_APPROVED_SUPERVISOR, 'system_note' => 'Catatan sebelumnya']);
+        $request->setRelation('approvalActions', collect([(object) ['approval_round' => 1], (object) ['approval_round' => 2]]));
+        $relation = Mockery::mock();
+        $relation->shouldReceive('create')->once()->with(Mockery::on(fn ($data) => $data['action'] === 'CANCEL'
+            && $data['approval_round'] === 2 && $data['decision_slot'] === null && $data['actor_id'] === 10
+            && $data['actor_name'] === 'Sinta' && $data['actor_role'] === 'SUPERVISOR'
+            && $data['notes'] === 'Jadwal proyek dibatalkan' && $data['acted_at'] instanceof \DateTimeInterface));
+        $request->shouldReceive('approvalActions')->once()->andReturn($relation);
         $request->shouldReceive('update')->once()->with(Mockery::on(fn ($data) => $data['status'] === OvertimeRequest::STATUS_CANCELLED
             && str_starts_with($data['system_note'], "Catatan sebelumnya\n[System] Dibatalkan oleh Supervisor/Atasan (Sinta) pada ")
             && preg_match('/\d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}$/', $data['system_note'])));
 
-        (new OvertimeApprovalService)->cancelLocked($request, $actor);
+        (new OvertimeApprovalService)->cancelLocked($request, $actor, 'Jadwal proyek dibatalkan');
+    } finally {
+        Mockery::close();
+    }
+});
+
+it('does not record a second cancellation for an already cancelled request', function () {
+    try {
+        $actor = (new User)->forceFill(['id' => 10, 'name' => 'Sinta', 'role' => UserRole::SUPERVISOR]);
+        $request = Mockery::mock(OvertimeRequest::class)->makePartial();
+        $request->forceFill(['status' => OvertimeRequest::STATUS_CANCELLED]);
+        $request->shouldNotReceive('approvalActions');
+        $request->shouldNotReceive('update');
+
+        (new OvertimeApprovalService)->cancelLocked($request, $actor, 'Ulang');
+        expect(true)->toBeTrue();
     } finally {
         Mockery::close();
     }

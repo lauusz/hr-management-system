@@ -42,18 +42,20 @@
                     <div class="apv-employee-info"><span class="apv-employee-name">{{ $overtime->user->name }}</span></div>
                 </div>
 
-                <div class="apv-card-date">
-                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                    <span>{{ $overtime->overtime_date->translatedFormat('l, j F Y') }}</span>
+                <div class="apv-card-schedule">
+                    <div class="apv-card-date">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                        <span>{{ $overtime->overtime_date->translatedFormat('l, j F Y') }}</span>
+                    </div>
+                    <div class="apv-card-time">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <span>{{ $overtime->start_time->format('H:i') }} – {{ $overtime->end_time->format('H:i') }} {{ $overtime->zone_label }}</span>
+                        <span class="apv-duration">{{ $overtime->duration_human }}</span>
+                    </div>
+                    @if((int) ($overtime->break_minutes ?? 0) > 0)
+                        <div class="apv-card-break">Istirahat: {{ $overtime->break_human }}</div>
+                    @endif
                 </div>
-                <div class="apv-card-time">
-                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                    <span>{{ $overtime->start_time->format('H:i') }} – {{ $overtime->end_time->format('H:i') }} {{ $overtime->zone_label }}</span>
-                    <span class="apv-duration">{{ $overtime->duration_human }}</span>
-                </div>
-                @if((int) ($overtime->break_minutes ?? 0) > 0)
-                    <div class="apv-card-break">Istirahat: {{ $overtime->break_human }}</div>
-                @endif
 
                 <div class="apv-approval">
                     @include('overtime_requests._approval_status', ['overtime' => $overtime])
@@ -129,5 +131,86 @@
         @media (min-width: 480px) { .apv-card { padding: 18px 20px; } }
         @media (min-width: 768px) { .apv-card { padding: 20px; } }
         @media (min-width: 1024px) { .apv-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .apv-empty { grid-column: 1 / -1; } }
+        @media (max-width: 1023px) {
+            .apv-card {
+                padding: 14px;
+                border-radius: 14px;
+                border: 1px solid var(--border, #E5E7EB);
+                box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+                transition: transform 0.15s ease, border-color 0.2s, box-shadow 0.2s;
+            }
+            .apv-card:active { transform: scale(0.99); }
+            .apv-card-top { margin-bottom: 10px; gap: 6px; }
+            .apv-type { padding: 4px 10px; border-radius: 8px; font-size: 11.5px; font-weight: 700; }
+            .apv-badge { padding: 4px 10px; font-size: 11px; }
+            .apv-card-employee { margin-bottom: 10px; }
+            .apv-avatar { width: 38px; height: 38px; border-radius: 10px; font-size: 0.9rem; }
+            .apv-employee-name { font-size: 0.9rem; font-weight: 700; line-height: 1.3; }
+            .apv-card-schedule {
+                padding: 10px 12px;
+                background: var(--gray-100, #F8FAFC);
+                border: 1px solid #EEF2F6;
+                border-radius: 10px;
+            }
+            .apv-card-date { margin-bottom: 6px; font-size: 13px; font-weight: 700; line-height: 1.3; }
+            .apv-card-time { margin-bottom: 0; font-size: 12.5px; font-weight: 500; color: var(--text-secondary, #374151); }
+            .apv-duration {
+                padding: 3px 9px;
+                border-radius: 8px;
+                background: rgba(20, 93, 160, 0.08);
+                color: var(--primary-dark, #0A3D62);
+                border: 1px solid rgba(20, 93, 160, 0.14);
+                font-size: 11.5px;
+                font-weight: 700;
+            }
+            .apv-card-break { margin: 6px 0 0 22px; font-size: 11.5px; font-weight: 500; }
+            .apv-approval {
+                margin-top: 8px;
+                padding: 9px 12px;
+                background: var(--gray-100, #F8FAFC);
+                border: 1px solid #EEF2F6;
+                border-radius: 10px;
+            }
+            .apv-approval > div { margin: 0 !important; font-size: 12px !important; line-height: 1.5 !important; }
+            .apv-approval > div > strong {
+                display: block;
+                margin-bottom: 3px;
+                font-size: 10px;
+                font-weight: 700;
+                letter-spacing: 0.04em;
+                text-transform: uppercase;
+                color: var(--text-muted, #6B7280);
+            }
+            .apv-approval > div > div { font-size: 12px; color: var(--text-secondary, #374151); }
+            .apv-card-footer {
+                margin-top: 10px;
+                padding-top: 10px;
+                border-top: 1px solid var(--border-light, #F3F4F6);
+                gap: 10px;
+            }
+            .apv-card-meta { font-size: 11.5px; line-height: 1.35; }
+            .apv-card-action {
+                min-height: 38px;
+                padding: 7px 12px;
+                border: 1.5px solid rgba(20, 93, 160, 0.25);
+                border-radius: 10px;
+                background: rgba(20, 93, 160, 0.04);
+                font-size: 12.5px;
+                font-weight: 700;
+                gap: 5px;
+            }
+            .apv-card-action:hover { text-decoration: none; background: rgba(20, 93, 160, 0.08); }
+            .apv-empty { padding: 36px 20px; border-radius: 14px; border-color: var(--border, #E5E7EB); }
+        }
+        @media (max-width: 640px) {
+            .section-title { font-size: 0.95rem; }
+            .section-subtitle { font-size: 0.75rem; }
+            .apv-alert { padding: 10px 12px; font-size: 12.5px; margin-bottom: 12px; }
+            .apv-pagination { margin-top: 16px; }
+        }
+        @media (max-width: 360px) {
+            .apv-card-footer { flex-wrap: wrap; }
+            .apv-card-action { margin-left: auto; }
+        }
     </style>
 </x-app>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\HR;
 
 use App\Http\Controllers\Controller;
+use App\Models\AttendanceLocation;
 use App\Models\EmployeeShift;
 use App\Models\Shift;
 use App\Models\User;
@@ -13,30 +14,30 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class WorkScheduleController extends Controller
 {
+    private const SUGGEST_LIMIT = 20;
+
     public function index(Request $request)
     {
         $month = $request->validate(['month' => ['nullable', 'date_format:Y-m']])['month'] ?? now()->format('Y-m');
-        $search = trim((string) $request->get('q', ''));
         $scheduleSearch = trim((string) $request->get('schedule_q', ''));
         $statusFilter = $request->get('status');
         $aktif = $request->get('aktif') === 'nonaktif' ? 'nonaktif' : 'aktif';
         $schemaReady = WorkSchedule::schemaReady();
         $lifecycleReady = WorkSchedule::lifecycleReady();
 
-        $allUsers = User::active()->orderBy('name')->get(['id', 'name']);
-
-        $usersQuery = User::active()->orderBy('name');
-        if ($search !== '') {
-            $usersQuery->where(function ($query) use ($search) {
-                $query->where('users.name', 'like', "%{$search}%")
-                    ->orWhere('users.username', 'like', "%{$search}%")
-                    ->orWhere('users.phone', 'like', "%{$search}%");
-            });
-        }
+        // Pilihan karyawan/lokasi dicari lewat AJAX; halaman hanya memuat pilihan yang dipulihkan dari old() (validasi gagal/konfirmasi).
+        $oldUserIds = array_values(array_filter(array_map('intval', (array) $request->old('users', []))));
+        $selectedUsers = $oldUserIds ? User::active()->whereIn('id', $oldUserIds)->orderBy('name')->get(['id', 'name']) : collect();
+        $workLocationReady = AttendanceLocation::workLocationReady();
+        $oldLocationId = (int) $request->old('work_location_id');
+        $selectedLocation = $workLocationReady && $oldLocationId > 0
+            ? AttendanceLocation::where('is_active', true)->find($oldLocationId, ['id', 'name'])
+            : null;
 
         $schedules = collect();
         if ($schemaReady) {
@@ -82,17 +83,58 @@ class WorkScheduleController extends Controller
 
         return view('hr.work-schedules.index', [
             'month' => $month,
-            'search' => $search,
             'scheduleSearch' => $scheduleSearch,
             'statusFilter' => $statusFilter,
-            'allUsers' => $allUsers,
-            'users' => $usersQuery->get(['id', 'name']),
+            'selectedUsers' => $selectedUsers,
             'shifts' => Shift::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'workLocationReady' => $workLocationReady,
+            'selectedLocation' => $selectedLocation,
             'schedules' => $schedules,
             'schemaReady' => $schemaReady,
             'lifecycleReady' => $lifecycleReady,
             'aktif' => $aktif,
             'groupScopes' => $groupScopes,
+        ]);
+    }
+
+    /**
+     * JSON ringan untuk form Jadwal Kerja: karyawan aktif yang cocok dengan nama, username, atau nomor telepon.
+     * Default dibatasi untuk saran; `all=1` (tombol Pilih Semua) mengembalikan seluruh hasil. Hanya id dan nama.
+     */
+    public function employees(Request $request)
+    {
+        $search = trim((string) $request->query('q', ''));
+        $limit = $request->boolean('all') ? null : self::SUGGEST_LIMIT;
+        $query = User::active()->orderBy('name')->orderBy('id')
+            ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search) {
+                $query->where('users.name', 'like', "%{$search}%")
+                    ->orWhere('users.username', 'like', "%{$search}%")
+                    ->orWhere('users.phone', 'like', "%{$search}%");
+            }));
+        $rows = $query->when($limit, fn ($query) => $query->limit($limit + 1))->get(['id', 'name']);
+
+        return response()->json([
+            'data' => $rows->take($limit ?? $rows->count())->map(fn (User $user) => ['id' => $user->id, 'name' => $user->name])->values(),
+            'has_more' => $limit !== null && $rows->count() > $limit,
+        ]);
+    }
+
+    /** JSON ringan: Lokasi Absensi aktif untuk Nama Lokasi (satu pilihan); kosong bila fitur lokasi kerja belum aktif. */
+    public function locations(Request $request)
+    {
+        if (! AttendanceLocation::workLocationReady()) {
+            return response()->json(['data' => [], 'has_more' => false]);
+        }
+        $search = trim((string) $request->query('q', ''));
+        $rows = AttendanceLocation::where('is_active', true)
+            ->when($search !== '', fn ($query) => $query->where('name', 'like', "%{$search}%"))
+            ->orderBy('name')->orderBy('id')
+            ->limit(self::SUGGEST_LIMIT + 1)
+            ->get(['id', 'name']);
+
+        return response()->json([
+            'data' => $rows->take(self::SUGGEST_LIMIT)->map(fn (AttendanceLocation $location) => ['id' => $location->id, 'name' => $location->name])->values(),
+            'has_more' => $rows->count() > self::SUGGEST_LIMIT,
         ]);
     }
 
@@ -113,6 +155,10 @@ class WorkScheduleController extends Controller
             'ranges.*.start' => ['required', 'date_format:Y-m-d'],
             'ranges.*.end' => ['required', 'date_format:Y-m-d', 'after_or_equal:ranges.*.start'],
             'ranges.*.shift' => ['required', 'string'],
+            'work_location_id' => ['nullable', 'integer', ...(AttendanceLocation::workLocationReady() ? [Rule::exists('attendance_locations', 'id')->where('is_active', true)] : [])],
+        ], [
+            'work_location_id.integer' => 'Nama lokasi tidak valid.',
+            'work_location_id.exists' => 'Nama lokasi tidak ditemukan atau tidak aktif. Muat ulang halaman, lalu pilih lagi.',
         ]);
         $users = User::active()->whereIn('id', $data['users'])->orderBy('id')->get();
         if ($users->count() !== count($data['users'])) {
@@ -171,8 +217,19 @@ class WorkScheduleController extends Controller
                 if ($conflicts['dates'] && (! $request->boolean('replace') || ! is_string($submittedSignature) || ! hash_equals($signature, $submittedSignature))) {
                     return ['dates' => $conflicts['dates'], 'signature' => $signature];
                 }
+                // Satu lokasi kerja untuk seluruh karyawan dan rentang; nama disalin sebagai snapshot pada tiap baris harian.
+                $location = [];
+                if (AttendanceLocation::workLocationReady()) {
+                    // Nama diambil dari master Lokasi Absensi saat menyimpan; lokasi harus masih aktif.
+                    $picked = filled($data['work_location_id'] ?? null) ? AttendanceLocation::where('is_active', true)->find($data['work_location_id']) : null;
+                    if (filled($data['work_location_id'] ?? null) && ! $picked) {
+                        throw ValidationException::withMessages(['work_location_id' => 'Nama lokasi tidak ditemukan atau tidak aktif. Muat ulang halaman, lalu pilih lagi.']);
+                    }
+                    $location = ['work_location_id' => $picked?->id, 'work_location_name_snapshot' => $picked?->name];
+                }
                 $group = WorkScheduleGroup::create([
                     'name' => $data['group_name'], 'created_by' => $request->user()->id, 'updated_by' => $request->user()->id,
+                    ...($location ? ['work_location_id' => $location['work_location_id']] : []),
                 ]);
                 $batch = (string) Str::uuid();
                 foreach ($rows as $row) {
@@ -181,14 +238,14 @@ class WorkScheduleController extends Controller
                         // Jadwal aktif lama dinonaktifkan (data tetap tersimpan), lalu pengganti dibuat.
                         $old = WorkSchedule::active()->where('user_id', $row['user_id'])->whereDate('work_date', $row['work_date'])->lockForUpdate()->first();
                         $old && $this->deactivateRecord($old, $request->user()->id, $batch, 'REPLACE');
-                        $new = new WorkSchedule($row + ['is_active' => 1, 'work_schedule_group_id' => $group->id, 'created_by' => $request->user()->id, 'updated_by' => $request->user()->id]);
+                        $new = new WorkSchedule($row + $location + ['is_active' => 1, 'work_schedule_group_id' => $group->id, 'created_by' => $request->user()->id, 'updated_by' => $request->user()->id]);
                         $new->save();
                         $old && $this->recordChange($batch, $new->id, $group->id, 'REPLACE', $this->snap($old), $this->snap($new), $request->user()->id);
 
                         continue;
                     }
                     $schedule = WorkSchedule::firstOrNew(['user_id' => $row['user_id'], 'work_date' => $row['work_date']]);
-                    $schedule->fill($row);
+                    $schedule->fill($row + $location);
                     if (! $schedule->exists) {
                         $schedule->created_by = $request->user()->id;
                     }
@@ -257,11 +314,35 @@ class WorkScheduleController extends Controller
         $group = $data['group_id'] === 'ungrouped' ? null : WorkScheduleGroup::findOrFail($data['group_id']);
         $monthRange = [$data['month'].'-01', Carbon::parse($data['month'].'-01')->endOfMonth()->toDateString()];
 
+        // Nama Lokasi tersimpan pada rincian dalam cakupan: satu lokasi, kosong, atau berbeda-beda (mixed).
+        $workLocationReady = AttendanceLocation::workLocationReady();
+        $locationIds = $workLocationReady ? $records->pluck('work_location_id')->unique()->values() : collect();
+        $currentLocation = null;
+        if ($locationIds->count() === 1 && $locationIds->first() !== null) {
+            $first = $records->first();
+            $currentLocation = ['id' => $first->work_location_id, 'name' => $first->work_location_name_snapshot ?? AttendanceLocation::find($first->work_location_id)?->name];
+        }
+        if ($workLocationReady && old('work_location_changed')) { // dipulihkan setelah validasi gagal
+            $oldLocation = filled(old('work_location_id')) ? AttendanceLocation::find(old('work_location_id')) : null;
+            $currentLocation = $oldLocation ? ['id' => $oldLocation->id, 'name' => $oldLocation->name] : null;
+        }
+
+        $returnTo = $request->query('return') === 'index'
+            ? 'index'
+            : ($request->query('return') === 'preview' ? 'preview' : 'preview');
+        $backUrl = $returnTo === 'index'
+            ? route('hr.work-schedules.index', ['month' => $data['month']])
+            : route('hr.work-schedules.preview', ['month' => $data['month'], 'group_id' => $data['group_id']]);
+
         return view('hr.work-schedules.edit', [
+            'workLocationReady' => $workLocationReady, 'currentLocation' => $currentLocation,
+            'locationMixed' => $locationIds->count() > 1 && ! old('work_location_changed'),
             'month' => $data['month'], 'groupId' => $data['group_id'], 'group' => $group, 'records' => $records->load('user'),
             'idsParam' => $data['ids'] ? implode(',', $data['ids']) : '', 'fingerprint' => $this->scopeFingerprint($records),
             'shifts' => Shift::where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'otherMonthCount' => $group ? WorkSchedule::active()->where('work_schedule_group_id', $group->id)->whereNotBetween('work_date', $monthRange)->count() : 0,
+            'returnTo' => $returnTo,
+            'backUrl' => $backUrl,
         ]);
     }
 
@@ -275,15 +356,29 @@ class WorkScheduleController extends Controller
             'rows' => ['required', 'array', 'min:1'],
             'rows.*.shift' => ['nullable', 'string'],
             'rows.*.include' => ['nullable', 'boolean'],
-        ], ['group_name.max' => 'Nama kelompok maksimal 255 karakter.', 'rows.required' => 'Tidak ada rincian jadwal yang dikirim.']);
+            // Lokasi hanya diterapkan bila pengguna memilih/mengosongkan (work_location_changed=1); selain itu tetap.
+            'work_location_changed' => ['nullable', 'boolean'],
+            'work_location_id' => ['nullable', 'integer', ...(AttendanceLocation::workLocationReady() ? [Rule::exists('attendance_locations', 'id')->where('is_active', true)] : [])],
+        ], [
+            'group_name.max' => 'Nama kelompok maksimal 255 karakter.', 'rows.required' => 'Tidak ada rincian jadwal yang dikirim.',
+            'work_location_id.integer' => 'Nama lokasi tidak valid.',
+            'work_location_id.exists' => 'Nama lokasi tidak ditemukan atau tidak aktif. Muat ulang halaman, lalu pilih lagi.',
+        ]);
+        $locationChanged = AttendanceLocation::workLocationReady() && (bool) ($input['work_location_changed'] ?? false);
         $groupName = trim((string) ($input['group_name'] ?? ''));
-        $back = route('hr.work-schedules.edit', ['month' => $data['month'], 'group_id' => $data['group_id'], 'ids' => $data['ids'] ? implode(',', $data['ids']) : null]);
+        $returnTo = $request->input('return') === 'index' ? 'index' : 'preview';
+        $back = route('hr.work-schedules.edit', [
+            'month' => $data['month'],
+            'group_id' => $data['group_id'],
+            'ids' => $data['ids'] ? implode(',', $data['ids']) : null,
+            'return' => $returnTo,
+        ]);
         if ($data['group_id'] !== 'ungrouped' && $groupName === '') {
             throw ValidationException::withMessages(['group_name' => 'Nama kelompok wajib diisi.'])->redirectTo($back);
         }
 
         try {
-            DB::transaction(function () use ($request, $data, $input, $groupName) {
+            DB::transaction(function () use ($request, $data, $input, $groupName, $locationChanged) {
                 $records = $this->scopeRecords($data['month'], $data['group_id'], $data['ids'], true)->load('user');
                 if ($records->isEmpty() || ($data['ids'] && $records->count() !== count($data['ids']))
                     || ! hash_equals($this->scopeFingerprint($records), $input['fingerprint'])) {
@@ -293,16 +388,30 @@ class WorkScheduleController extends Controller
                     throw ValidationException::withMessages(['schedule' => 'Daftar rincian tidak sesuai dengan cakupan yang ditampilkan. Muat ulang halaman.']);
                 }
 
+                // Lokasi baru dibaca ulang dari master di dalam transaksi; harus masih aktif. Nama disalin sebagai snapshot.
+                $location = null;
+                if ($locationChanged) {
+                    $picked = filled($input['work_location_id'] ?? null) ? AttendanceLocation::where('is_active', true)->lockForUpdate()->find($input['work_location_id']) : null;
+                    if (filled($input['work_location_id'] ?? null) && ! $picked) {
+                        throw ValidationException::withMessages(['work_location_id' => 'Nama lokasi tidak ditemukan atau tidak aktif. Muat ulang halaman, lalu pilih lagi.']);
+                    }
+                    $location = ['work_location_id' => $picked?->id, 'work_location_name_snapshot' => $picked?->name];
+                }
+
                 $shifts = Shift::with('days')->where('is_active', true)->get()->keyBy('id');
                 $regular = EmployeeShift::with('shift')->whereIn('user_id', $records->pluck('user_id'))->get()->keyBy('user_id');
                 $changes = [];
                 $removed = [];
+                $relocated = []; // rincian dipertahankan yang lokasinya berubah
                 foreach ($records as $record) {
                     $row = $input['rows'][$record->id];
                     if (! ($row['include'] ?? false)) {
                         $removed[] = $record;
 
                         continue;
+                    }
+                    if ($location && ($this->locationKey($record->work_location_id) !== $location['work_location_id'] || $record->work_location_name_snapshot !== $location['work_location_name_snapshot'])) {
+                        $relocated[$record->id] = $record;
                     }
                     $current = $record->shift_id ? (string) $record->shift_id : 'holiday';
                     $choice = (string) ($row['shift'] ?? '');
@@ -318,7 +427,11 @@ class WorkScheduleController extends Controller
 
                 $group = $data['group_id'] === 'ungrouped' ? null : WorkScheduleGroup::lockForUpdate()->findOrFail($data['group_id']);
                 $renamed = $group && $group->name !== $groupName;
-                if (! $changes && ! $removed && ! $renamed) {
+                // Lokasi kelompok ikut diperbarui hanya bila cakupan edit = seluruh rincian aktif kelompok (semua bulan) dan masih ada yang dipertahankan.
+                $groupRelocated = $location && $group && count($removed) < $records->count()
+                    && WorkSchedule::active()->where('work_schedule_group_id', $group->id)->count() === $records->count()
+                    && $this->locationKey($group->work_location_id) !== $location['work_location_id'];
+                if (! $changes && ! $removed && ! $renamed && ! $relocated && ! $groupRelocated) {
                     throw ValidationException::withMessages(['schedule' => 'Tidak ada perubahan untuk disimpan.']);
                 }
 
@@ -333,11 +446,13 @@ class WorkScheduleController extends Controller
 
                 $batch = (string) Str::uuid();
                 $userId = $request->user()->id;
-                foreach ($changes as $id => $row) {
+                // Satu simpan + satu audit per rincian untuk perubahan shift dan/atau lokasi; shift saja tidak menyentuh lokasi.
+                foreach (array_unique(array_merge(array_keys($changes), array_keys($relocated))) as $id) {
                     $record = $records->firstWhere('id', $id);
                     $before = $this->snap($record);
+                    $row = $changes[$id] ?? [];
                     unset($row['user_name'], $row['user_id'], $row['work_date']);
-                    $record->forceFill($row + ['updated_by' => $userId])->save();
+                    $record->forceFill($row + (isset($relocated[$id]) ? $location : []) + ['updated_by' => $userId])->save();
                     $this->recordChange($batch, $record->id, $record->work_schedule_group_id, 'UPDATE', $before, $this->snap($record), $userId);
                 }
                 foreach ($removed as $record) {
@@ -348,12 +463,21 @@ class WorkScheduleController extends Controller
                     $group->update(['name' => $groupName, 'updated_by' => $userId]);
                     $this->recordChange($batch, null, $group->id, 'GROUP_RENAME', $before, ['name' => $groupName], $userId);
                 }
+                if ($groupRelocated) {
+                    $before = ['work_location_id' => $group->work_location_id];
+                    $group->update(['work_location_id' => $location['work_location_id'], 'updated_by' => $userId]);
+                    $this->recordChange($batch, null, $group->id, 'GROUP_LOCATION', $before, ['work_location_id' => $location['work_location_id']], $userId);
+                }
             });
         } catch (ValidationException $exception) {
             $exception->redirectTo($back);
             throw $exception;
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['schedule' => 'Jadwal berubah bersamaan oleh pengguna lain. Muat ulang halaman, lalu coba lagi.'])->redirectTo($back);
+        }
+
+        if ($returnTo === 'index') {
+            return redirect()->route('hr.work-schedules.index', ['month' => $data['month']])->with('success', 'Jadwal kerja berhasil diubah.');
         }
 
         return redirect()->route('hr.work-schedules.preview', ['month' => $data['month'], 'group_id' => $data['group_id']])->with('success', 'Jadwal kerja berhasil diubah.');
@@ -388,6 +512,11 @@ class WorkScheduleController extends Controller
         }
 
         return redirect($to)->with('success', $count.' jadwal dinonaktifkan. Data tetap tersimpan.');
+    }
+
+    private function locationKey(mixed $id): ?int
+    {
+        return $id === null ? null : (int) $id;
     }
 
     /**
@@ -429,6 +558,7 @@ class WorkScheduleController extends Controller
             'work_schedule_group_id' => $r->work_schedule_group_id, 'shift_id' => $r->shift_id, 'shift_name' => $r->shift_name,
             'start_time' => $r->start_time, 'end_time' => $r->end_time, 'is_holiday' => (bool) $r->is_holiday,
             'is_overnight' => (bool) $r->is_overnight, 'is_wita' => (bool) $r->is_wita, 'is_active' => $r->is_active !== null,
+            'work_location_id' => $r->work_location_id, 'work_location_name_snapshot' => $r->work_location_name_snapshot,
         ];
     }
 

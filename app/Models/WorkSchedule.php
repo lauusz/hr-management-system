@@ -12,7 +12,7 @@ class WorkSchedule extends Model
     protected $fillable = [
         'user_id', 'work_date', 'shift_id', 'shift_name', 'start_time', 'end_time',
         'is_holiday', 'is_overnight', 'is_wita', 'created_by', 'updated_by', 'work_schedule_group_id',
-        'is_active', 'deactivated_at', 'deactivated_by',
+        'is_active', 'deactivated_at', 'deactivated_by', 'work_location_id', 'work_location_name_snapshot',
     ];
 
     public static function scheduleSchemaReady(): bool

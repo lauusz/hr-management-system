@@ -11,13 +11,34 @@ use Illuminate\Support\Facades\DB;
 
 class OvertimeApprovalService
 {
-    public function cancelLocked(OvertimeRequest $overtime, User $actor): void
+    /** Aturan input keterangan Setujui dan Batalkan; batasnya sama dengan aturan alasan penolakan existing. */
+    public static function noteRules(string $field, string $label): array
+    {
+        return [
+            [$field => 'required|string|max:255'],
+            [
+                $field.'.required' => $label.' wajib diisi.',
+                $field.'.max' => $label.' maksimal 255 karakter.',
+            ],
+        ];
+    }
+
+    /** Dipanggil di dalam locked(): pengajuan yang sudah dibatalkan tidak dicatat ulang. */
+    public function cancelLocked(OvertimeRequest $overtime, User $actor, string $reason): void
     {
         if ($overtime->status === OvertimeRequest::STATUS_CANCELLED) {
             return;
         }
 
         $role = $actor->role instanceof UserRole ? $actor->role->value : (string) $actor->role;
+        // Pembatalan tidak memulai putaran baru; slot NULL agar tidak ikut keputusan putaran aktif.
+        $overtime->approvalActions()->create([
+            'approval_round' => $overtime->approvalActions->max('approval_round') ?? 1,
+            'decision_slot' => null, 'action' => 'CANCEL',
+            'actor_id' => $actor->id, 'actor_name' => $actor->name, 'actor_role' => $role,
+            'notes' => $reason, 'acted_at' => now(),
+        ]);
+
         $actorLabel = match (strtoupper($role)) {
             'HRD', 'HR STAFF' => 'HR',
             'SUPERVISOR', 'MANAGER' => 'Supervisor/Atasan',

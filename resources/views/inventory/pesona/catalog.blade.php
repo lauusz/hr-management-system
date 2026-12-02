@@ -66,7 +66,7 @@
                     <article class="pesona-card pesona-product {{ $out ? 'is-out' : '' }}">
                         <div class="pesona-product-media">
                             @if($item->image_path)
-                                <img src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($item->image_path) }}" alt="Foto {{ $item->name }}" loading="lazy" onerror="this.hidden = true; this.nextElementSibling.hidden = false;">
+                                <img src="{{ asset('storage/'.$item->image_path) }}" alt="Foto {{ $item->name }}" loading="lazy" onerror="this.hidden = true; this.nextElementSibling.hidden = false;">
                                 <span class="pesona-product-placeholder" hidden>PESONA</span>
                             @else
                                 <span class="pesona-product-placeholder">PESONA</span>

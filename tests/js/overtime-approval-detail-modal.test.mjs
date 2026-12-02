@@ -8,6 +8,7 @@ function setup(rejectionError = false) {
     let script = template.match(/@push\('scripts'\)\s*<script>([\s\S]*?)<\/script>/)?.[1];
     assert.ok(script);
     script = script.replace(/@if\(\$errors->has\('rejection_note'\)\)([\s\S]*?)@endif/, rejectionError ? '$1' : '');
+    script = script.replace(/@if\(\$errors->has\('approval_note'\)\)[\s\S]*?@endif/, '');
 
     const listeners = {};
     const document = {

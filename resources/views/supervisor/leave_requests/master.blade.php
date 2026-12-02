@@ -30,16 +30,6 @@
         ];
     @endphp
 
-    <div class="lm-stats" data-supervisor-leave-stats>
-        <div class="lm-stat"><div class="lm-stat-value">{{ $items->total() }}</div><div class="lm-stat-label">Total Data</div></div>
-        <div class="lm-stat-divider"></div>
-        <div class="lm-stat"><div class="lm-stat-value lm-stat-value--success">{{ $statusCounts->get(\App\Models\LeaveRequest::STATUS_APPROVED, 0) }}</div><div class="lm-stat-label">Disetujui</div></div>
-        <div class="lm-stat-divider"></div>
-        <div class="lm-stat"><div class="lm-stat-value lm-stat-value--warning">{{ $statusCounts->get(\App\Models\LeaveRequest::PENDING_SUPERVISOR, 0) + $statusCounts->get(\App\Models\LeaveRequest::PENDING_HR, 0) }}</div><div class="lm-stat-label">Menunggu</div></div>
-        <div class="lm-stat-divider"></div>
-        <div class="lm-stat"><div class="lm-stat-value lm-stat-value--error">{{ $statusCounts->get(\App\Models\LeaveRequest::STATUS_REJECTED, 0) }}</div><div class="lm-stat-label">Ditolak</div></div>
-    </div>
-
     <div class="lm-filter-card">
         <form method="GET" action="{{ route('supervisor.leave.master') }}" id="filterForm" data-has-filters="{{ $hasAdvancedFilter ? '1' : '0' }}">
             <div class="lm-search-row">
@@ -227,7 +217,7 @@
                         .done(function (html) {
                             if (currentVersion !== version) return;
                             const page = new DOMParser().parseFromString(html, 'text/html');
-                            const selectors = ['[data-supervisor-leave-stats]', '[data-supervisor-leave-results]'];
+                            const selectors = ['[data-supervisor-leave-results]'];
                             const fragments = selectors.map(function (selector) {
                                 return [document.querySelector(selector), page.querySelector(selector)];
                             });
@@ -260,12 +250,6 @@
         .section-subtitle { margin: 0; font-size: 0.8125rem; color: var(--text-muted); font-weight: 500; line-height: 1.35; }
         .icon-navy { background: rgba(10, 61, 98, 0.08); color: var(--primary-dark); }
         .lm-alert { padding: 12px 16px; margin-bottom: 16px; border-radius: 12px; color: #15803d; background: #f0fdf4; }
-        .lm-stats { display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: 16px; padding: 14px 8px; background: var(--white); border-radius: 16px; border: 1px solid var(--border-light); }
-        .lm-stat { text-align: center; }
-        .lm-stat-value { color: var(--text-primary); font-size: 1.125rem; font-weight: 700; }
-        .lm-stat-value--success { color: var(--success); } .lm-stat-value--warning { color: var(--warning); } .lm-stat-value--error { color: var(--error); }
-        .lm-stat-label { font-size: .625rem; color: var(--text-muted); text-transform: uppercase; }
-        .lm-stat-divider { display: none; }
         .lm-filter-card { margin-bottom: 16px; background: var(--white); border: 1px solid var(--border-light); border-radius: 16px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
         .lm-search-row { display: flex; flex-direction: column; gap: 10px; padding: 16px; }
         .lm-search-input-wrap { position: relative; flex: 1; }
@@ -309,8 +293,6 @@
         .lm-empty-title { font-size: .9375rem; font-weight: 600; color: var(--text-secondary); margin: 0 0 6px; } .lm-empty-desc { font-size: .8125rem; color: var(--text-muted); margin: 0 auto; max-width: 280px; line-height: 1.5; }
         .lm-pagination { margin-top: 16px; }
         @media (min-width: 480px) {
-            .lm-stats { display: flex; align-items: center; padding: 14px 20px; } .lm-stat { flex: 1; } .lm-stat-value { font-size: 1.375rem; } .lm-stat-label { font-size: .6875rem; letter-spacing: .04em; }
-            .lm-stat-divider { display: block; width: 1px; height: 36px; background: var(--border); flex-shrink: 0; }
             .lm-search-row { flex-direction: row; align-items: center; flex-wrap: wrap; padding: 16px 20px; } .lm-search-input-wrap { min-width: 260px; }
             .lm-filter-panel { padding: 16px 20px; } .lm-filter-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px 16px; align-items: end; } .lm-filter-actions { grid-column: 1 / -1; }
         }
@@ -320,7 +302,7 @@
             .lm-search-input, .lm-filter-input { font-size: 16px; }
             .lm-btn-reset, .lm-btn-toggle-filter, .lm-btn-apply { min-height: 44px; }
             .lm-table-card { background: transparent; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
-            .lm-empty { background: var(--white); border: 1px solid var(--border-light); border-radius: 16px; }
+            .lm-empty { background: var(--white); border: 1px solid var(--border, #E5E7EB); border-radius: 14px; padding: 36px 20px; }
             .lm-table-wrap { overflow: visible; }
             .lm-data-table { display: block; min-width: 0; }
             .lm-data-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -330,28 +312,86 @@
                 position: relative;
                 grid-template-columns: repeat(2, minmax(0, 1fr));
                 grid-template-areas: "employee employee" "type status" "period submitted";
-                gap: 12px;
-                padding: 16px;
+                gap: 10px;
+                padding: 14px;
                 background: var(--white);
-                border: 1px solid var(--border-light);
-                border-radius: 16px;
-                box-shadow: 0 1px 3px rgba(0,0,0,.04);
+                border: 1px solid var(--border, #E5E7EB);
+                border-radius: 14px;
+                box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+                transition: transform 0.15s ease;
             }
-            .lm-data-table tbody td { display: block; min-width: 0; padding: 0; border: 0; }
+            .lm-clickable-row:active { transform: scale(0.99); }
+            .lm-data-table tbody td { display: block; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
             .lm-data-table tbody tr:hover td { background: transparent; }
-            .lm-row-number { position: absolute; top: 16px; right: 16px; font-size: .75rem; }
+            .lm-row-number {
+                position: absolute;
+                top: 14px;
+                right: 14px;
+                padding: 2px 7px;
+                border-radius: 999px;
+                background: var(--gray-50, #F5F7FA);
+                border: 1px solid var(--border, #E5E7EB);
+                font-size: 11px;
+                font-weight: 700;
+                color: var(--text-muted, #6B7280);
+                line-height: 1.4;
+            }
             .lm-row-number::before { content: '#'; }
             .lm-row-employee { grid-area: employee; }
-            .lm-data-table tbody td.lm-row-employee { padding-right: 36px; }
-            .lm-row-type { grid-area: type; }
-            .lm-row-status { grid-area: status; text-align: right; }
+            .lm-data-table tbody td.lm-row-employee { padding-right: 44px; }
+            .lm-employee-avatar { width: 38px; height: 38px; border-radius: 10px; font-size: 0.9rem; }
+            .lm-employee-name { display: block; font-size: 0.9rem; font-weight: 700; line-height: 1.3; }
+            .lm-employee-detail { font-size: 12px; margin-top: 1px; }
+            .lm-row-type { grid-area: type; align-self: center; }
+            .lm-row-status { grid-area: status; align-self: center; display: flex; justify-content: flex-end; }
             .lm-row-period { grid-area: period; }
             .lm-row-submitted { grid-area: submitted; }
-            .lm-row-period::before, .lm-row-submitted::before { display: block; margin-bottom: 4px; color: var(--text-muted); font-size: .625rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+            .lm-row-period, .lm-row-submitted {
+                padding: 9px 11px;
+                background: var(--gray-100, #F8FAFC);
+                border: 1px solid #EEF2F6;
+                border-radius: 10px;
+            }
+            .lm-row-period::before, .lm-row-submitted::before {
+                display: block;
+                margin-bottom: 4px;
+                color: var(--text-muted, #6B7280);
+                font-size: 10px;
+                font-weight: 700;
+                letter-spacing: .04em;
+                text-transform: uppercase;
+            }
             .lm-row-period::before { content: 'Periode Izin'; }
             .lm-row-submitted::before { content: 'Tgl Pengajuan'; }
+            .lm-date-main { display: block; font-size: 13px; font-weight: 700; color: var(--text-primary, #111827); line-height: 1.3; }
+            .lm-date-range { font-size: 11.5px; font-weight: 500; margin-top: 3px; }
+            .lm-row-submitted { font-size: 13px; font-weight: 600; color: var(--text-secondary, #374151); line-height: 1.3; }
+            .lm-cell-xs { display: inline-block; font-size: 11.5px; font-weight: 500; margin-top: 3px; }
             .lm-employee > div:last-child { min-width: 0; overflow-wrap: anywhere; }
-            .lm-type, .lm-badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+            .lm-type { padding: 4px 10px; border-radius: 8px; font-size: 11.5px; font-weight: 700; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+            .lm-badge { padding: 4px 10px; font-size: 11px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+            .lm-type svg, .lm-badge svg { flex-shrink: 0; }
+        }
+        @media (max-width: 640px) {
+            .lm-filter-card { border-radius: 14px; margin-bottom: 14px; }
+            .lm-search-row { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; }
+            .lm-search-input-wrap { flex: 1 1 175px; min-width: 0; }
+            .lm-search-icon { left: 12px; }
+            .lm-search-input { padding: 10px 12px 10px 38px; border-radius: 10px; }
+            .lm-btn-reset, .lm-btn-toggle-filter { padding: 10px 14px; border-radius: 10px; font-weight: 600; flex: 0 0 auto; }
+            .lm-filter-panel { padding: 12px; }
+            .lm-filter-grid { gap: 12px; }
+            .lm-filter-actions { width: 100%; }
+            .lm-btn-apply { width: 100%; border-radius: 10px; }
+            .lm-alert { padding: 10px 12px; font-size: 12.5px; margin-bottom: 12px; }
+            .section-title { font-size: 0.95rem; }
+            .section-subtitle { font-size: 0.75rem; }
+        }
+        @media (max-width: 360px) {
+            .lm-data-table tbody tr {
+                grid-template-areas: "employee employee" "type type" "status status" "period period" "submitted submitted";
+            }
+            .lm-row-status { justify-content: flex-start; }
         }
     </style>
 </x-app>

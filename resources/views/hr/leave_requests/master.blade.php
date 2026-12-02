@@ -8,8 +8,8 @@
                 </svg>
             </div>
             <div>
-                <h1 class="section-title">Master Izin & Cuti</h1>
-                <p class="section-subtitle">Riwayat lengkap pengajuan izin dan cuti seluruh karyawan</p>
+                <h1 class="section-title">Master Izin &amp; Cuti</h1>
+                <p class="section-subtitle">Riwayat pengajuan izin dan cuti seluruh karyawan</p>
             </div>
         </div>
     </x-slot>
@@ -17,7 +17,7 @@
     {{-- Flash Messages --}}
     @if(session('success'))
         <div class="lm-alert lm-alert--success">
-            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
             </svg>
             {{ session('success') }}
@@ -26,7 +26,7 @@
 
     @if(session('error'))
         <div class="lm-alert lm-alert--error">
-            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <circle cx="12" cy="12" r="10"/>
                 <line x1="12" y1="8" x2="12" y2="12"/>
                 <line x1="12" y1="16" x2="12.01" y2="16"/>
@@ -34,60 +34,6 @@
             {{ session('error') }}
         </div>
     @endif
-
-    {{-- Action Buttons --}}
-    <div class="lm-cta-bar">
-        <a href="{{ route('hr.leave.manual.create') }}" class="lm-btn-primary">
-            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
-            </svg>
-            Tambah Data
-        </a>
-        <details class="lm-export-menu" data-leave-export-menu>
-            <summary class="lm-btn-secondary" data-leave-export-trigger>
-                <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
-                </svg>
-                Export Excel
-                <svg class="lm-export-chevron" width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m6 9 6 6 6-6"/>
-                </svg>
-            </summary>
-            <div class="lm-export-dropdown">
-                <a href="{{ route('hr.leave.master.export', request()->query()) }}" data-leave-export-all>
-                    <span>Export semua data</span>
-                    <small>Unduh data sesuai filter aktif</small>
-                </a>
-                <a href="{{ route('hr.leave.master.export-cuti') }}" data-leave-export-cuti>
-                    <span>Export Cuti</span>
-                    <small>Unduh rekap cuti tahun {{ now()->year }}</small>
-                </a>
-            </div>
-        </details>
-    </div>
-
-    {{-- Stats Summary --}}
-    <div class="lm-stats" data-leave-stats>
-        <div class="lm-stat">
-            <div class="lm-stat-value">{{ $items->total() }}</div>
-            <div class="lm-stat-label">Total Data</div>
-        </div>
-        <div class="lm-stat-divider"></div>
-        <div class="lm-stat">
-            <div class="lm-stat-value lm-stat-value--success">{{ $items->where('status', \App\Models\LeaveRequest::STATUS_APPROVED)->count() }}</div>
-            <div class="lm-stat-label">Disetujui</div>
-        </div>
-        <div class="lm-stat-divider"></div>
-        <div class="lm-stat">
-            <div class="lm-stat-value lm-stat-value--warning">{{ $items->whereIn('status', [\App\Models\LeaveRequest::PENDING_SUPERVISOR, \App\Models\LeaveRequest::PENDING_HR])->count() }}</div>
-            <div class="lm-stat-label">Menunggu</div>
-        </div>
-        <div class="lm-stat-divider"></div>
-        <div class="lm-stat">
-            <div class="lm-stat-value lm-stat-value--error">{{ $items->where('status', \App\Models\LeaveRequest::STATUS_REJECTED)->count() }}</div>
-            <div class="lm-stat-label">Ditolak</div>
-        </div>
-    </div>
 
     @php
         $statusLabels = [
@@ -110,79 +56,70 @@
         $formatIndonesianShortDate = static function ($date) use ($indonesianDayAbbreviations): string {
             return $indonesianDayAbbreviations[$date->dayOfWeek].', '.$date->format('d/m/Y');
         };
-        $formatCompactDateList = static function ($dates): string {
-            return collect($dates)
-                ->sortBy(fn ($date) => $date->toDateString())
-                ->map(fn ($date) => $date->format('d/m/y'))
-                ->values()
-                ->implode(', ');
-        };
-        $formatCompactDateRanges = static function ($dates): string {
-            $sortedDates = collect($dates)
-                ->sortBy(fn ($date) => $date->toDateString())
-                ->values();
-
-            if ($sortedDates->isEmpty()) {
-                return '-';
-            }
-
-            $ranges = [];
-            $rangeStart = $sortedDates->first();
-            $previousDate = $rangeStart;
-
-            foreach ($sortedDates->slice(1) as $date) {
-                if ($previousDate->copy()->addDay()->isSameDay($date)) {
-                    $previousDate = $date;
-                    continue;
-                }
-
-                $ranges[] = $rangeStart->isSameDay($previousDate)
-                    ? $rangeStart->format('d/m/y')
-                    : $rangeStart->format('d/m/y').' s/d '.$previousDate->format('d/m/y');
-                $rangeStart = $date;
-                $previousDate = $date;
-            }
-
-            $ranges[] = $rangeStart->isSameDay($previousDate)
-                ? $rangeStart->format('d/m/y')
-                : $rangeStart->format('d/m/y').' s/d '.$previousDate->format('d/m/y');
-
-            return implode(', ', $ranges);
-        };
-        $hasAdvancedFilter = ($typeFilter ?? null) || ($status ?? null) || ($submittedRange ?? null) || ($periodRange ?? null) || ($pt_id ?? null);
+        $hasAdvancedFilter = (bool) (($typeFilter ?? null) || ($status ?? null) || ($submittedRange ?? null) || ($periodRange ?? null) || ($pt_id ?? null));
         $activeFilterCount = collect([$typeFilter, $status, $submittedRange, $periodRange, $pt_id])->filter()->count();
     @endphp
 
-    {{-- Filter Card --}}
-    <div class="lm-filter-card">
+    {{-- Unified Master Toolbar --}}
+    <div class="lm-toolbar">
         <form method="GET" action="{{ route('hr.leave.master') }}" id="filterForm">
-            <div class="lm-search-row">
+            <div class="lm-toolbar-row">
                 <div class="lm-search-input-wrap">
-                    <svg class="lm-search-icon" width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="lm-search-icon" width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                     </svg>
                     <input type="search" name="q" value="{{ $q ?? '' }}" placeholder="Cari nama karyawan..." autocomplete="off" class="lm-search-input" aria-label="Cari nama karyawan" data-leave-live-search>
                 </div>
-                <a href="{{ route('hr.leave.master') }}" id="leave-reset" class="lm-btn-reset" @if(! (($q ?? null) || $hasAdvancedFilter)) hidden @endif>
-                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-                    </svg>
-                    Reset
-                </a>
 
-                <button type="button" class="lm-btn-toggle-filter {{ $hasAdvancedFilter ? 'active' : '' }}" onclick="toggleFilterPanel()">
-                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <button type="button" class="lm-btn-toggle-filter {{ $hasAdvancedFilter ? 'active' : '' }}" onclick="toggleFilterPanel()" aria-controls="filterPanel" aria-expanded="{{ $hasAdvancedFilter ? 'true' : 'false' }}">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
                     </svg>
                     Filter
                     <span id="leave-filter-badge" class="lm-filter-badge" @unless($hasAdvancedFilter) hidden @endunless>{{ $activeFilterCount }}</span>
                 </button>
+
+                <a href="{{ route('hr.leave.master') }}" id="leave-reset" class="lm-btn-reset" @if(! (($q ?? null) || $hasAdvancedFilter)) hidden @endif>
+                    <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                    Reset
+                </a>
+
+                <details class="lm-export-menu" data-leave-export-menu>
+                    <summary class="lm-btn-secondary" data-leave-export-trigger>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                        </svg>
+                        Export
+                        <svg class="lm-export-chevron" width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m6 9 6 6 6-6"/>
+                        </svg>
+                    </summary>
+                    <div class="lm-export-dropdown">
+                        <a href="{{ route('hr.leave.master.export', request()->query()) }}" data-leave-export-all>
+                            <span>Export semua data</span>
+                            <small>Unduh data sesuai filter aktif</small>
+                        </a>
+                        <a href="{{ route('hr.leave.master.export-cuti') }}" data-leave-export-cuti>
+                            <span>Export Cuti</span>
+                            <small>Unduh rekap cuti tahun {{ now()->year }}</small>
+                        </a>
+                    </div>
+                </details>
+
+                <a href="{{ route('hr.leave.manual.create') }}" class="lm-btn-primary">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                    </svg>
+                    Tambah Data
+                </a>
             </div>
 
             <div class="lm-filter-panel" id="filterPanel" style="{{ $hasAdvancedFilter ? '' : 'display: none;' }}">
                 <div class="lm-filter-grid">
                     <div class="lm-filter-group">
-                        <label class="lm-filter-label">Tanggal Pengajuan</label>
+                        <label class="lm-filter-label" for="submitted_range">Tanggal Pengajuan</label>
                         <input type="text"
                             id="submitted_range"
                             name="submitted_range"
@@ -193,7 +130,7 @@
                     </div>
 
                     <div class="lm-filter-group">
-                        <label class="lm-filter-label">Periode Izin</label>
+                        <label class="lm-filter-label" for="period_range">Periode Izin</label>
                         <input type="text"
                             id="period_range"
                             name="period_range"
@@ -204,8 +141,8 @@
                     </div>
 
                     <div class="lm-filter-group">
-                        <label class="lm-filter-label">Jenis</label>
-                        <select name="type" class="lm-filter-input">
+                        <label class="lm-filter-label" for="type">Jenis</label>
+                        <select name="type" id="type" class="lm-filter-input">
                             <option value="">Semua Jenis</option>
                             @foreach($typeOptions as $case)
                                 @php
@@ -218,8 +155,8 @@
                     </div>
 
                     <div class="lm-filter-group">
-                        <label class="lm-filter-label">Status</label>
-                        <select name="status" class="lm-filter-input">
+                        <label class="lm-filter-label" for="status">Status</label>
+                        <select name="status" id="status" class="lm-filter-input">
                             <option value="">Semua Status</option>
                             @foreach($statusOptions as $opt)
                                 <option value="{{ $opt }}" @selected($status === $opt)>
@@ -230,8 +167,8 @@
                     </div>
 
                     <div class="lm-filter-group">
-                        <label class="lm-filter-label">PT</label>
-                        <select name="pt_id" class="lm-filter-input">
+                        <label class="lm-filter-label" for="pt_id">PT</label>
+                        <select name="pt_id" id="pt_id" class="lm-filter-input">
                             <option value="">Semua PT</option>
                             @foreach($pts as $pt)
                                 <option value="{{ $pt->id }}" @selected($pt_id == $pt->id)>{{ $pt->name }}</option>
@@ -247,204 +184,187 @@
         </form>
     </div>
 
-    {{-- Table Card --}}
-    <div class="lm-table-card" data-leave-results aria-live="polite">
-        @if($items->isEmpty())
-            <div class="lm-empty">
-                <div class="lm-empty-icon">
-                    <svg width="40" height="40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
-                    </svg>
-                </div>
-                <h3 class="lm-empty-title">Belum Ada Data</h3>
-                <p class="lm-empty-desc">Belum ada data pengajuan izin/cuti yang sesuai dengan filter yang dipilih.</p>
-            </div>
+    {{-- Results Summary Bar --}}
+    <div class="lm-results-bar" data-leave-stats>
+        @if($items->total())
+            <span>Menampilkan <strong>{{ $items->firstItem() }}–{{ $items->lastItem() }}</strong> dari <strong>{{ $items->total() }}</strong> pengajuan</span>
         @else
-            <div class="lm-table-wrap">
-                <table class="lm-data-table">
-                    <thead>
-                        <tr>
-                            <th>#</th>
-                            <th>Karyawan</th>
-                            <th>Tgl Pengajuan</th>
-                            <th>Periode Izin</th>
-                            <th>Jenis</th>
-                            <th>Status</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($items as $i => $row)
-                            @php
-                                $st = $row->status;
-                                $badgeClass = 'lm-badge--neutral';
-                                $badgeBg = 'var(--gray-100)';
-                                $badgeColor = 'var(--text-muted)';
-                                $statusIcon = '';
-                                $statusLabel = $row->status_label ?? $statusLabels[$st] ?? $st;
-
-                                if ($st === \App\Models\LeaveRequest::STATUS_APPROVED) {
-                                    $badgeClass = 'lm-badge--success';
-                                    $badgeBg = 'rgba(34, 197, 94, 0.1)';
-                                    $badgeColor = 'var(--success)';
-                                    $statusIcon = '<svg width="12" height="12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>';
-                                } elseif ($st === \App\Models\LeaveRequest::STATUS_REJECTED) {
-                                    $badgeClass = 'lm-badge--error';
-                                    $badgeBg = 'rgba(239, 68, 68, 0.1)';
-                                    $badgeColor = 'var(--error)';
-                                    $statusIcon = '<svg width="12" height="12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>';
-                                } elseif ($st === \App\Models\LeaveRequest::PENDING_SUPERVISOR) {
-                                    $badgeClass = 'lm-badge--warning';
-                                    $badgeBg = 'rgba(245, 158, 11, 0.1)';
-                                    $badgeColor = 'var(--warning)';
-                                    $statusLabel = 'Menunggu Atasan';
-                                    $statusIcon = '<svg width="12" height="12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>';
-                                } elseif ($st === \App\Models\LeaveRequest::PENDING_HR) {
-                                    $roleVal = $row->user->role instanceof \App\Enums\UserRole ? $row->user->role->value : $row->user->role;
-                                    $isHRStaff = in_array(strtoupper((string)$roleVal), ['HR STAFF']);
-                                    if ($isHRStaff) {
-                                        $badgeClass = 'lm-badge--warning';
-                                        $badgeBg = 'rgba(245, 158, 11, 0.1)';
-                                        $badgeColor = 'var(--warning)';
-                                        $statusLabel = 'Menunggu Persetujuan';
-                                    } else {
-                                        $badgeClass = 'lm-badge--teal';
-                                        $badgeBg = 'rgba(20, 184, 166, 0.1)';
-                                        $badgeColor = '#0f766e';
-                                        $statusLabel = 'Atasan Mengetahui';
-                                    }
-                                    $statusIcon = '<svg width="12" height="12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>';
-                                } elseif ($st === \App\Models\LeaveRequest::STATUS_CANCELLED || $st === 'CANCEL_REQ') {
-                                    $badgeClass = 'lm-badge--neutral';
-                                    $badgeBg = 'var(--gray-100)';
-                                    $badgeColor = 'var(--text-muted)';
-                                }
-
-                                // Type styling
-                                $typeClass = 'lm-type--default';
-                                $typeLabel = \Illuminate\Support\Str::contains($row->type_label, 'Cuti Khusus') ? 'Cuti Khusus' : $row->type_label;
-                                if (in_array($row->type?->value, [\App\Enums\LeaveType::CUTI->value, \App\Enums\LeaveType::CUTI_KHUSUS->value])) {
-                                    $typeClass = 'lm-type--cuti';
-                                } elseif ($row->type?->value === \App\Enums\LeaveType::SAKIT->value) {
-                                    $typeClass = 'lm-type--sakit';
-                                } elseif (in_array($row->type?->value, [\App\Enums\LeaveType::IZIN_TELAT->value, \App\Enums\LeaveType::IZIN_PULANG_AWAL->value, \App\Enums\LeaveType::IZIN_TENGAH_KERJA->value, \App\Enums\LeaveType::IZIN->value])) {
-                                    $typeClass = 'lm-type--izin';
-                                } elseif ($row->type?->value === \App\Enums\LeaveType::DINAS_LUAR->value) {
-                                    $typeClass = 'lm-type--dinas';
-                                }
-
-                                $netLeaveDeduction = $row->leaveBalanceTransactions->sum(
-                                    fn (\App\Models\LeaveBalanceTransaction $transaction): float => match ($transaction->transaction_type) {
-                                        \App\Models\LeaveBalanceTransaction::DEDUCT,
-                                        \App\Models\LeaveBalanceTransaction::ADJUSTMENT => (float) $transaction->amount,
-                                        \App\Models\LeaveBalanceTransaction::REFUND => -(float) $transaction->amount,
-                                        default => 0.0,
-                                    }
-                                );
-                                $hasDailyTreatments = $row->days->isNotEmpty();
-                                $dailyLeaveDeductionDays = $hasDailyTreatments
-                                    ? $row->days->filter(
-                                        fn (\App\Models\LeaveRequestDay $day): bool => $day->treatment === \App\Models\LeaveRequestDay::LEAVE_BALANCE
-                                            && (float) $day->deduction_amount > 0,
-                                    )
-                                    : collect();
-                                $dailyMealAllowanceDays = $hasDailyTreatments
-                                    ? $row->days->where('treatment', \App\Models\LeaveRequestDay::MEAL_ALLOWANCE)
-                                    : collect();
-                                $hasLeaveDeduction = $hasDailyTreatments
-                                    ? $dailyLeaveDeductionDays->isNotEmpty()
-                                    : round((float) $netLeaveDeduction, 2) > 0;
-                                $hasMealAllowanceDeduction = $hasDailyTreatments
-                                    ? $dailyMealAllowanceDays->isNotEmpty()
-                                    : (bool) $row->deduct_um;
-                                $hasDailyDeductionDates = $hasDailyTreatments
-                                    && ($dailyLeaveDeductionDays->isNotEmpty() || $dailyMealAllowanceDays->isNotEmpty());
-                                $normalPeriodLabel = $hasDailyDeductionDates
-                                    ? $formatCompactDateRanges(
-                                        $row->days
-                                            ->where('treatment', \App\Models\LeaveRequestDay::NONE)
-                                            ->pluck('leave_date'),
-                                    )
-                                    : null;
-                                $leaveDeductionDatesLabel = $formatCompactDateList($dailyLeaveDeductionDays->pluck('leave_date'));
-                                $mealAllowanceDatesLabel = $formatCompactDateList($dailyMealAllowanceDays->pluck('leave_date'));
-                            @endphp
-
-                            <tr class="lm-clickable-row" onclick="window.location.href='{{ route('hr.leave.show', $row) }}'">
-                                <td class="lm-cell-center lm-cell-muted">
-                                    {{ $items->firstItem() + $i }}
-                                </td>
-
-                                <td>
-                                    <div class="lm-employee">
-                                        <div class="lm-employee-avatar">{{ substr($row->user->name, 0, 1) }}</div>
-                                        <div class="lm-employee-info">
-                                            <span class="lm-employee-name">{{ $row->user->name }}</span>
-                                            <div class="lm-employee-detail">{{ $row->user->position->name ?? '-' }} - {{ $row->user->division->name ?? '-' }}</div>
-                                        </div>
-                                    </div>
-                                </td>
-
-                                <td class="lm-cell-muted lm-cell-sm">
-                                    {{ $row->created_at ? $formatIndonesianShortDate($row->created_at) : '-' }}<br>
-                                    <span class="lm-cell-xs">{{ $row->created_at?->format('H:i') ?? '' }}</span>
-                                </td>
-
-                                <td>
-                                    <div class="lm-date-cell">
-                                        @if($hasDailyDeductionDates)
-                                            <span class="lm-date-main">{{ $normalPeriodLabel }}</span>
-                                        @else
-                                            <span class="lm-date-main">{{ $formatIndonesianShortDate($row->start_date) }}</span>
-                                            @if($row->end_date && $row->end_date->ne($row->start_date))
-                                                <span class="lm-date-range">s/d {{ $formatIndonesianShortDate($row->end_date) }}</span>
-                                            @endif
-                                        @endif
-                                    </div>
-                                </td>
-
-                                <td>
-                                    <div class="lm-type-cell">
-                                        <span class="lm-type {{ $typeClass }}">
-                                            @if($row->type?->value === \App\Enums\LeaveType::CUTI->value)
-                                                <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                                            @elseif($row->type?->value === \App\Enums\LeaveType::CUTI_KHUSUS->value)
-                                                <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
-                                            @elseif($row->type?->value === \App\Enums\LeaveType::SAKIT->value)
-                                                <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
-                                            @elseif($row->type?->value === \App\Enums\LeaveType::DINAS_LUAR->value)
-                                                <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                                            @else
-                                                <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                                            @endif
-                                            {{ $typeLabel }}
-                                        </span>
-                                        @if($hasLeaveDeduction)
-                                            <span class="lm-deduction-note lm-deduction-note--leave" data-leave-deduction="leave">*potong cuti{{ $leaveDeductionDatesLabel !== '' ? ': '.$leaveDeductionDatesLabel : '' }}</span>
-                                        @endif
-                                        @if($hasMealAllowanceDeduction)
-                                            <span class="lm-deduction-note lm-deduction-note--meal-allowance" data-leave-deduction="meal-allowance">*potong um{{ $mealAllowanceDatesLabel !== '' ? ': '.$mealAllowanceDatesLabel : '' }}</span>
-                                        @endif
-                                    </div>
-                                </td>
-
-                                <td>
-                                    <span class="lm-badge {{ $badgeClass }}" style="background: {{ $badgeBg }}; color: {{ $badgeColor }};">
-                                        {!! $statusIcon !!}
-                                        {{ $statusLabel }}
-                                    </span>
-
-                                    @if($row->status == \App\Models\LeaveRequest::PENDING_SUPERVISOR)
-                                        <div class="lm-approver-hint">
-                                            Menunggu: <strong>{{ $row->user->directSupervisor->name ?? $row->user->manager->name ?? '-' }}</strong>
-                                        </div>
-                                    @endif
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
+            <span>Tidak ada hasil</span>
         @endif
+    </div>
+
+    {{-- Master Table --}}
+    <div class="lm-table-card" data-leave-results aria-live="polite">
+        <div class="lm-table-scroll">
+            <table class="lm-table">
+                <thead>
+                    <tr>
+                        <th>Karyawan</th>
+                        <th>Periode Izin</th>
+                        <th>Jenis</th>
+                        <th>Status</th>
+                        <th>Tgl Pengajuan</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($items as $row)
+                        @php
+                            $st = $row->status;
+                            $badgeClass = 'lm-badge--neutral';
+                            $statusLabel = $row->status_label ?? $statusLabels[$st] ?? $st;
+
+                            if ($st === \App\Models\LeaveRequest::STATUS_APPROVED) {
+                                $badgeClass = 'lm-badge--success';
+                            } elseif ($st === \App\Models\LeaveRequest::STATUS_REJECTED) {
+                                $badgeClass = 'lm-badge--error';
+                            } elseif ($st === \App\Models\LeaveRequest::PENDING_SUPERVISOR) {
+                                $badgeClass = 'lm-badge--warning';
+                                $statusLabel = 'Menunggu Atasan';
+                            } elseif ($st === \App\Models\LeaveRequest::PENDING_HR) {
+                                $roleVal = $row->user->role instanceof \App\Enums\UserRole ? $row->user->role->value : $row->user->role;
+                                $isHRStaff = in_array(strtoupper((string) $roleVal), ['HR STAFF']);
+                                if ($isHRStaff) {
+                                    $badgeClass = 'lm-badge--warning';
+                                    $statusLabel = 'Menunggu Persetujuan';
+                                } else {
+                                    $badgeClass = 'lm-badge--teal';
+                                    $statusLabel = 'Atasan Mengetahui';
+                                }
+                            }
+
+                            $typeClass = 'lm-type--default';
+                            $typeLabel = \Illuminate\Support\Str::contains($row->type_label, 'Cuti Khusus') ? 'Cuti Khusus' : $row->type_label;
+                            if (in_array($row->type?->value, [\App\Enums\LeaveType::CUTI->value, \App\Enums\LeaveType::CUTI_KHUSUS->value])) {
+                                $typeClass = 'lm-type--cuti';
+                            } elseif ($row->type?->value === \App\Enums\LeaveType::SAKIT->value) {
+                                $typeClass = 'lm-type--sakit';
+                            } elseif (in_array($row->type?->value, [\App\Enums\LeaveType::IZIN_TELAT->value, \App\Enums\LeaveType::IZIN_PULANG_AWAL->value, \App\Enums\LeaveType::IZIN_TENGAH_KERJA->value, \App\Enums\LeaveType::IZIN->value])) {
+                                $typeClass = 'lm-type--izin';
+                            } elseif ($row->type?->value === \App\Enums\LeaveType::DINAS_LUAR->value) {
+                                $typeClass = 'lm-type--dinas';
+                            }
+
+                            $summary = $summaries[$row->id] ?? ['deductions' => [], 'approval' => null];
+
+                            $roleMeta = collect([
+                                $row->user->position?->name,
+                                $row->user->division?->name,
+                            ])->filter()->implode(' · ');
+                            $ptName = $row->user->profile?->pt?->name;
+                            $timeLabel = $row->start_time
+                                ? $row->start_time->format('H:i').($row->end_time ? '–'.$row->end_time->format('H:i') : '')
+                                : null;
+
+                            $periodText = $formatIndonesianShortDate($row->start_date);
+                            if ($row->end_date && $row->end_date->ne($row->start_date)) {
+                                $periodText .= ' s/d '.$formatIndonesianShortDate($row->end_date);
+                            }
+                            $submittedText = $row->created_at
+                                ? $formatIndonesianShortDate($row->created_at).' · '.$row->created_at->format('H:i')
+                                : '-';
+                            $substituteText = collect([$row->substitute_pic, $row->substitute_phone])->filter()->implode(' · ');
+                            $evidencePayload = collect($row->evidenceFiles())->map(function (array $file) use ($row): array {
+                                $url = $file['is_legacy']
+                                    ? route('leave-requests.supporting-file', $row)
+                                    : route('leave-requests.attachment-file', ['leave_request' => $row->id, 'attachment' => $file['attachment_id']]);
+
+                                return [
+                                    'name' => $file['original_name'],
+                                    'is_image' => (bool) $file['is_image'],
+                                    'url' => $url,
+                                ];
+                            })->values()->all();
+
+                            $modalPayload = [
+                                'employee' => $row->user->name,
+                                'meta' => collect([$roleMeta !== '' ? $roleMeta : null, $ptName])->filter()->implode(' · '),
+                                'type_label' => $typeLabel,
+                                'type_class' => $typeClass,
+                                'status_label' => $statusLabel,
+                                'status_class' => $badgeClass,
+                                'period' => $periodText,
+                                'time' => $timeLabel,
+                                'submitted' => $submittedText,
+                                'approval' => $summary['approval'],
+                                'deductions' => $summary['deductions'],
+                                'substitute' => $substituteText !== '' ? $substituteText : null,
+                                'reason' => filled($row->reason) ? trim((string) $row->reason) : null,
+                                'notes' => filled($row->notes) ? trim((string) $row->notes) : null,
+                                'notes_hrd' => filled($row->notes_hrd) ? trim((string) $row->notes_hrd) : null,
+                                'evidence' => $evidencePayload,
+                                'detail_url' => route('hr.leave.show', $row),
+                            ];
+                        @endphp
+
+                        <tr class="lm-row"
+                            tabindex="0"
+                            role="button"
+                            aria-haspopup="dialog"
+                            aria-controls="leaveDetailModal"
+                            data-leave-detail="{{ json_encode($modalPayload, JSON_UNESCAPED_UNICODE) }}">
+                            <td class="lm-td lm-td--employee">
+                                <span class="lm-employee-name">{{ $row->user->name }}</span>
+                                @if($roleMeta !== '' || $ptName)
+                                    <div class="lm-employee-meta">
+                                        @if($roleMeta !== '')
+                                            <span>{{ $roleMeta }}</span>
+                                        @endif
+                                        @if($roleMeta !== '' && $ptName)
+                                            <span class="lm-meta-sep">·</span>
+                                        @endif
+                                        @if($ptName)
+                                            <span class="lm-employee-pt">{{ $ptName }}</span>
+                                        @endif
+                                    </div>
+                                @endif
+                            </td>
+
+                            <td class="lm-td lm-td--period" data-label="Periode Izin">
+                                <div class="lm-date-cell">
+                                    <span class="lm-date-main">{{ $formatIndonesianShortDate($row->start_date) }}</span>
+                                    @if($row->end_date && $row->end_date->ne($row->start_date))
+                                        <span class="lm-date-range">s/d {{ $formatIndonesianShortDate($row->end_date) }}</span>
+                                    @endif
+                                    @if($timeLabel)
+                                        <span class="lm-date-time">{{ $timeLabel }}</span>
+                                    @endif
+                                </div>
+                            </td>
+
+                            <td class="lm-td lm-td--type" data-label="Jenis">
+                                <div class="lm-type-cell">
+                                    <span class="lm-type {{ $typeClass }}">{{ $typeLabel }}</span>
+                                    @foreach($summary['deductions'] as $deduction)
+                                        <span class="lm-deduction-note {{ $deduction['type'] === 'leave' ? 'lm-deduction-note--leave' : 'lm-deduction-note--meal-allowance' }}" data-leave-deduction="{{ $deduction['type'] }}">{{ $deduction['text'] }}</span>
+                                    @endforeach
+                                </div>
+                            </td>
+
+                            <td class="lm-td lm-td--status" data-label="Status">
+                                <span class="lm-badge {{ $badgeClass }}">{{ $statusLabel }}</span>
+                                @if($summary['approval'])
+                                    <div class="lm-approver-hint" data-leave-approval>{{ $summary['approval'] }}</div>
+                                @endif
+                            </td>
+
+                            <td class="lm-td lm-td--submitted" data-label="Tgl Pengajuan">
+                                <div class="lm-submitted-date">{{ $row->created_at ? $formatIndonesianShortDate($row->created_at) : '-' }}</div>
+                                @if($row->created_at)
+                                    <div class="lm-submitted-time">{{ $row->created_at->format('H:i') }}</div>
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr class="lm-row-empty">
+                            <td colspan="5">
+                                <p class="lm-empty-title">Belum ada data pengajuan</p>
+                                <p class="lm-empty-desc">Coba ubah kata kunci pencarian atau filter yang dipilih.</p>
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
     </div>
 
     {{-- Pagination --}}
@@ -454,6 +374,85 @@
                 <x-pagination :items="$items" />
             </div>
         @endif
+    </div>
+
+    {{-- Instant Detail Modal --}}
+    <div class="lm-modal" id="leaveDetailModal" hidden>
+        <div class="lm-modal__backdrop" data-leave-modal-close></div>
+        <section class="lm-modal__dialog" role="dialog" aria-modal="true" aria-labelledby="lm-modal-employee">
+            <div class="lm-modal__header">
+                <div class="lm-modal__title-wrap">
+                    <p class="lm-modal__eyebrow">Detail Pengajuan</p>
+                    <h2 id="lm-modal-employee"></h2>
+                    <p id="lm-modal-meta" class="lm-modal__meta" hidden></p>
+                </div>
+                <button type="button" class="lm-modal__close" data-leave-modal-close aria-label="Tutup detail pengajuan">
+                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-width="2" d="m6 6 12 12M18 6 6 18"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="lm-modal__body">
+                <div class="lm-modal__badges">
+                    <span id="lm-modal-type" class="lm-type"></span>
+                    <span id="lm-modal-status" class="lm-badge"></span>
+                </div>
+
+                <div class="lm-modal__grid">
+                    <div class="lm-modal__field">
+                        <span class="lm-modal__label">Periode Izin</span>
+                        <strong id="lm-modal-period" class="lm-modal__value"></strong>
+                        <span id="lm-modal-time" class="lm-modal__sub" hidden></span>
+                    </div>
+
+                    <div class="lm-modal__field">
+                        <span class="lm-modal__label">Tanggal Pengajuan</span>
+                        <strong id="lm-modal-submitted" class="lm-modal__value"></strong>
+                    </div>
+
+                    <div class="lm-modal__field" id="lm-modal-approver-wrap" hidden>
+                        <span id="lm-modal-approver-label" class="lm-modal__label"></span>
+                        <strong id="lm-modal-approver" class="lm-modal__value"></strong>
+                    </div>
+
+                    <div class="lm-modal__field" id="lm-modal-substitute-wrap" hidden>
+                        <span class="lm-modal__label">PIC Pengganti</span>
+                        <strong id="lm-modal-substitute" class="lm-modal__value"></strong>
+                    </div>
+
+                    <div class="lm-modal__field lm-modal__field--full" id="lm-modal-deductions-wrap" hidden>
+                        <span class="lm-modal__label">Perlakuan Potongan</span>
+                        <div id="lm-modal-deductions" class="lm-modal__deductions"></div>
+                    </div>
+                </div>
+
+                <div class="lm-modal__section" id="lm-modal-reason-wrap" hidden>
+                    <span class="lm-modal__label">Alasan / Keterangan</span>
+                    <p id="lm-modal-reason" class="lm-modal__text"></p>
+                </div>
+
+                <div class="lm-modal__section" id="lm-modal-notes-wrap" hidden>
+                    <span class="lm-modal__label">Catatan Sistem</span>
+                    <p id="lm-modal-notes" class="lm-modal__text"></p>
+                </div>
+
+                <div class="lm-modal__section" id="lm-modal-notes-hrd-wrap" hidden>
+                    <span class="lm-modal__label">Catatan HRD</span>
+                    <p id="lm-modal-notes-hrd" class="lm-modal__text"></p>
+                </div>
+
+                <div class="lm-modal__section" id="lm-modal-evidence-wrap" hidden>
+                    <span class="lm-modal__label">Bukti Pendukung</span>
+                    <div id="lm-modal-evidence" class="lm-modal__evidence"></div>
+                </div>
+            </div>
+
+            <div class="lm-modal__footer">
+                <button type="button" class="lm-btn-secondary" data-leave-modal-close>Tutup</button>
+                <a href="#" id="lm-modal-full-link" class="lm-btn-primary" target="_blank" rel="noopener noreferrer">Detail</a>
+            </div>
+        </section>
     </div>
 
     @include('hr._master_ajax')
@@ -468,8 +467,10 @@
             sync: ['#leave-reset', '#leave-filter-badge', '[data-leave-export-all]'],
             onUpdate() {
                 const panel = document.getElementById('filterPanel');
-                document.querySelector('.lm-btn-toggle-filter')
-                    ?.classList.toggle('active', panel.style.display !== 'none' || !document.getElementById('leave-filter-badge').hidden);
+                const btn = document.querySelector('.lm-btn-toggle-filter');
+                const isOpen = panel.style.display !== 'none';
+                btn?.classList.toggle('active', isOpen || !document.getElementById('leave-filter-badge').hidden);
+                btn?.setAttribute('aria-expanded', String(isOpen));
             },
         });
 
@@ -489,6 +490,183 @@
             });
         });
 
+        (function () {
+            const modal = document.getElementById('leaveDetailModal');
+            if (!modal) return;
+
+            const elEmployee = document.getElementById('lm-modal-employee');
+            const elMeta = document.getElementById('lm-modal-meta');
+            const elType = document.getElementById('lm-modal-type');
+            const elStatus = document.getElementById('lm-modal-status');
+            const elPeriod = document.getElementById('lm-modal-period');
+            const elTime = document.getElementById('lm-modal-time');
+            const elSubmitted = document.getElementById('lm-modal-submitted');
+            const elApproverWrap = document.getElementById('lm-modal-approver-wrap');
+            const elApproverLabel = document.getElementById('lm-modal-approver-label');
+            const elApprover = document.getElementById('lm-modal-approver');
+            const elSubstituteWrap = document.getElementById('lm-modal-substitute-wrap');
+            const elSubstitute = document.getElementById('lm-modal-substitute');
+            const elDeductionsWrap = document.getElementById('lm-modal-deductions-wrap');
+            const elDeductions = document.getElementById('lm-modal-deductions');
+            const elReasonWrap = document.getElementById('lm-modal-reason-wrap');
+            const elReason = document.getElementById('lm-modal-reason');
+            const elNotesWrap = document.getElementById('lm-modal-notes-wrap');
+            const elNotes = document.getElementById('lm-modal-notes');
+            const elNotesHrdWrap = document.getElementById('lm-modal-notes-hrd-wrap');
+            const elNotesHrd = document.getElementById('lm-modal-notes-hrd');
+            const elEvidenceWrap = document.getElementById('lm-modal-evidence-wrap');
+            const elEvidence = document.getElementById('lm-modal-evidence');
+            const elFullLink = document.getElementById('lm-modal-full-link');
+
+            let activeTrigger = null;
+
+            function openModal(row) {
+                let data;
+                try {
+                    data = JSON.parse(row.dataset.leaveDetail || '{}');
+                } catch (e) {
+                    return;
+                }
+
+                activeTrigger = row;
+                elEmployee.textContent = data.employee || '-';
+
+                if (data.meta) {
+                    elMeta.textContent = data.meta;
+                    elMeta.hidden = false;
+                } else {
+                    elMeta.hidden = true;
+                }
+
+                elType.className = 'lm-type ' + (data.type_class || 'lm-type--default');
+                elType.textContent = data.type_label || '-';
+
+                elStatus.className = 'lm-badge ' + (data.status_class || 'lm-badge--neutral');
+                elStatus.textContent = data.status_label || '-';
+
+                elPeriod.textContent = data.period || '-';
+                if (data.time) {
+                    elTime.textContent = 'Jam: ' + data.time;
+                    elTime.hidden = false;
+                } else {
+                    elTime.hidden = true;
+                }
+
+                elSubmitted.textContent = data.submitted || '-';
+
+                if (data.approval) {
+                    elApproverLabel.textContent = 'Tahap Approval';
+                    elApprover.textContent = data.approval;
+                    elApproverWrap.hidden = false;
+                } else {
+                    elApproverWrap.hidden = true;
+                }
+
+                if (data.substitute) {
+                    elSubstitute.textContent = data.substitute;
+                    elSubstituteWrap.hidden = false;
+                } else {
+                    elSubstituteWrap.hidden = true;
+                }
+
+                elDeductions.replaceChildren();
+                if (Array.isArray(data.deductions) && data.deductions.length > 0) {
+                    data.deductions.forEach((item) => {
+                        const span = document.createElement('span');
+                        span.className = 'lm-deduction-note ' + (item.type === 'leave' ? 'lm-deduction-note--leave' : 'lm-deduction-note--meal-allowance');
+                        span.textContent = item.text;
+                        elDeductions.append(span);
+                    });
+                    elDeductionsWrap.hidden = false;
+                } else {
+                    elDeductionsWrap.hidden = true;
+                }
+
+                if (data.reason) {
+                    elReason.textContent = data.reason;
+                    elReasonWrap.hidden = false;
+                } else {
+                    elReasonWrap.hidden = true;
+                }
+
+                if (data.notes) {
+                    elNotes.textContent = data.notes;
+                    elNotesWrap.hidden = false;
+                } else {
+                    elNotesWrap.hidden = true;
+                }
+
+                if (data.notes_hrd) {
+                    elNotesHrd.textContent = data.notes_hrd;
+                    elNotesHrdWrap.hidden = false;
+                } else {
+                    elNotesHrdWrap.hidden = true;
+                }
+
+                elEvidence.replaceChildren();
+                if (Array.isArray(data.evidence) && data.evidence.length > 0) {
+                    data.evidence.forEach((file) => {
+                        const link = document.createElement('a');
+                        link.href = file.url;
+                        link.target = '_blank';
+                        link.rel = 'noopener noreferrer';
+                        link.className = 'lm-evidence-chip';
+                        link.textContent = file.name || 'Lihat Lampiran';
+                        elEvidence.append(link);
+                    });
+                    elEvidenceWrap.hidden = false;
+                } else {
+                    elEvidenceWrap.hidden = true;
+                }
+
+                elFullLink.href = data.detail_url || '#';
+
+                modal.hidden = false;
+                document.body.style.overflow = 'hidden';
+                modal.querySelector('.lm-modal__close')?.focus();
+            }
+
+            function closeModal() {
+                modal.hidden = true;
+                document.body.style.overflow = '';
+                activeTrigger?.focus();
+            }
+
+            document.addEventListener('click', function (event) {
+                const exportMenu = document.querySelector('[data-leave-export-menu]');
+                if (exportMenu && exportMenu.open && !exportMenu.contains(event.target)) {
+                    exportMenu.removeAttribute('open');
+                }
+
+                if (event.target.closest('[data-leave-modal-close]')) {
+                    closeModal();
+                    return;
+                }
+
+                if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                    return;
+                }
+                if (event.target.closest('a, button, input, select, summary, details')) {
+                    return;
+                }
+                const row = event.target.closest('tr[data-leave-detail]');
+                if (row && window.getSelection()?.toString() === '') {
+                    openModal(row);
+                }
+            });
+
+            document.addEventListener('keydown', function (event) {
+                if (event.key === 'Escape' && !modal.hidden) {
+                    closeModal();
+                    return;
+                }
+                if ((event.key === 'Enter' || event.key === ' ') && document.activeElement?.matches('tr[data-leave-detail]')) {
+                    event.preventDefault();
+                    openModal(document.activeElement);
+                }
+            });
+        })();
+
         window.addEventListener("pageshow", function (event) {
             var shouldRefresh = sessionStorage.getItem('hrLeaveForceRefreshOnBack') === '1';
             var historyTraversal = event.persisted ||
@@ -499,736 +677,358 @@
                 window.location.reload();
             }
         });
+
+        function toggleFilterPanel() {
+            const panel = document.getElementById('filterPanel');
+            const btn = document.querySelector('.lm-btn-toggle-filter');
+            const badge = document.getElementById('leave-filter-badge');
+
+            if (panel.style.display === 'none') {
+                panel.style.display = '';
+                btn.classList.add('active');
+                btn.setAttribute('aria-expanded', 'true');
+            } else {
+                panel.style.display = 'none';
+                btn.classList.toggle('active', !badge.hidden);
+                btn.setAttribute('aria-expanded', 'false');
+            }
+        }
     </script>
 
     @push('styles')
     <link rel="stylesheet" href="{{ asset('vendor/flatpickr/4.6.13/flatpickr.min.css') }}">
     <style>
-        /* ========================================== */
-        /* SECTION HEADER (x-slot)                    */
-        /* ========================================== */
-        .section-header-inline {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
+        /* ========== HEADER (x-slot) ========== */
+        .section-header-inline { display: flex; align-items: center; gap: 10px; }
         .section-icon {
-            width: 32px;
-            height: 32px;
-            border-radius: 8px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
+            width: 32px; height: 32px; border-radius: 8px;
+            display: flex; align-items: center; justify-content: center; flex-shrink: 0;
         }
-        .section-icon svg {
-            width: 16px;
-            height: 16px;
-        }
+        .section-icon svg { width: 16px; height: 16px; }
         .section-title {
-            margin: 0;
-            font-size: 1rem;
-            font-weight: 800;
-            color: var(--text-primary);
-            letter-spacing: -0.01em;
-            line-height: 1.25;
+            margin: 0; font-size: 1rem; font-weight: 800; color: var(--text-primary);
+            letter-spacing: -0.01em; line-height: 1.25;
         }
-        .section-subtitle {
-            margin: 0;
-            font-size: 0.8125rem;
-            color: var(--text-muted);
-            font-weight: 500;
-            line-height: 1.35;
-        }
-        .icon-navy  { background: rgba(10, 61, 98, 0.08);  color: var(--primary-dark); }
+        .section-subtitle { margin: 0; font-size: 0.8125rem; color: var(--text-muted); font-weight: 500; line-height: 1.35; }
+        .icon-navy { background: rgba(10, 61, 98, 0.08); color: var(--primary-dark); }
 
-        /* ========================================== */
-        /* BASE                                       */
-        /* ========================================== */
-        .lm-cta-bar {
-            display: flex;
-            gap: 10px;
-            margin-bottom: 16px;
-            flex-wrap: wrap;
-        }
-        .lm-btn-primary {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            padding: 10px 18px;
-            background: linear-gradient(135deg, var(--primary-dark), var(--primary));
-            color: #fff;
-            border-radius: 12px;
-            font-size: 13px;
-            font-weight: 600;
-            text-decoration: none;
-            transition: all 0.2s ease;
-            white-space: nowrap;
-            box-shadow: 0 4px 12px rgba(10, 61, 98, 0.22);
-            border: none;
-            cursor: pointer;
-            flex: 1;
-        }
-        .lm-btn-primary:hover {
-            box-shadow: 0 6px 20px rgba(10, 61, 98, 0.32);
-            transform: translateY(-1px);
-        }
-        .lm-btn-secondary {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            padding: 10px 18px;
-            background: var(--white);
-            color: var(--text-muted);
-            border: 1.5px solid var(--border);
-            border-radius: 12px;
-            font-size: 13px;
-            font-weight: 600;
-            text-decoration: none;
-            transition: all 0.2s ease;
-            white-space: nowrap;
-            flex: 1;
-        }
-        .lm-btn-secondary:hover {
-            border-color: var(--primary);
-            color: var(--primary);
-            background: rgba(20, 93, 160, 0.04);
-        }
-        .lm-export-menu {
-            position: relative;
-        }
-        .lm-export-menu > summary {
-            list-style: none;
-            cursor: pointer;
-        }
-        .lm-export-menu > summary::-webkit-details-marker {
-            display: none;
-        }
-        .lm-export-chevron {
-            transition: transform 0.2s ease;
-        }
-        .lm-export-menu[open] .lm-export-chevron {
-            transform: rotate(180deg);
-        }
-        .lm-export-dropdown {
-            position: absolute;
-            z-index: 30;
-            top: calc(100% + 8px);
-            right: 0;
-            min-width: 230px;
-            padding: 6px;
-            background: var(--white);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            box-shadow: 0 16px 34px rgba(15, 23, 42, 0.14);
-        }
-        .lm-export-dropdown a {
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-            padding: 10px 12px;
-            color: var(--text);
-            text-decoration: none;
-            border-radius: 9px;
-        }
-        .lm-export-dropdown a:hover {
-            color: var(--primary);
-            background: rgba(20, 93, 160, 0.06);
-        }
-        .lm-export-dropdown span {
-            font-size: 13px;
-            font-weight: 700;
-        }
-        .lm-export-dropdown small {
-            color: var(--text-muted);
-            font-size: 11px;
-        }
-
-        /* ========================================== */
-        /* ALERTS                                     */
-        /* ========================================== */
+        /* ========== ALERTS ========== */
         .lm-alert {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            padding: 12px 16px;
-            border-radius: 12px;
-            margin-bottom: 16px;
-            font-size: 13px;
-            font-weight: 500;
+            display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+            border-radius: 10px; margin-bottom: 12px; font-size: 13px; font-weight: 500;
         }
-        .lm-alert--success {
-            background: rgba(34, 197, 94, 0.08);
-            border: 1px solid rgba(34, 197, 94, 0.25);
-            color: #16a34a;
-        }
-        .lm-alert--error {
-            background: rgba(239, 68, 68, 0.08);
-            border: 1px solid rgba(239, 68, 68, 0.25);
-            color: #dc2626;
-        }
+        .lm-alert--success { background: rgba(34, 197, 94, 0.08); border: 1px solid rgba(34, 197, 94, 0.25); color: #16a34a; }
+        .lm-alert--error   { background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.25); color: #dc2626; }
 
-        /* ========================================== */
-        /* STATS ROW                                  */
-        /* ========================================== */
-        .lm-stats {
-            display: flex;
-            align-items: center;
-            gap: 1px;
-            background: var(--border-light);
-            border-radius: 16px;
-            overflow: hidden;
-            margin-bottom: 16px;
-            border: 1px solid var(--border-light);
+        /* ========== UNIFIED TOOLBAR ========== */
+        .lm-toolbar {
+            background: var(--white); border: 1px solid var(--border); border-radius: 12px;
+            padding: 10px; margin-bottom: 10px; box-sizing: border-box;
         }
-        .lm-stat {
-            flex: 1;
-            background: var(--white);
-            padding: 10px 4px;
-            text-align: center;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 3px;
-            min-width: 0;
-        }
-        .lm-stat-value {
-            font-size: 1.0625rem;
-            font-weight: 700;
-            color: var(--text-primary);
-            line-height: 1;
-        }
-        .lm-stat-value--success { color: var(--success); }
-        .lm-stat-value--warning { color: var(--warning); }
-        .lm-stat-value--error   { color: var(--error); }
-        .lm-stat-label {
-            font-size: 0.5625rem;
-            font-weight: 600;
-            color: var(--text-muted);
-            text-transform: uppercase;
-            letter-spacing: 0.02em;
-            line-height: 1.2;
-        }
-        .lm-stat-divider {
-            display: none;
-        }
-
-        /* ========================================== */
-        /* FILTER CARD                                */
-        /* ========================================== */
-        .lm-filter-card {
-            background: var(--white);
-            border-radius: 16px;
-            border: 1px solid var(--border-light);
-            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-            margin-bottom: 16px;
-            overflow: hidden;
-        }
-        .lm-search-row {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            padding: 14px 16px;
-        }
-        .lm-search-input-wrap {
-            position: relative;
-            flex: 1;
-        }
+        .lm-toolbar-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        .lm-search-input-wrap { position: relative; flex: 1 1 100%; min-width: 0; }
         .lm-search-icon {
-            position: absolute;
-            left: 14px;
-            top: 50%;
-            transform: translateY(-50%);
-            color: var(--text-light);
-            pointer-events: none;
+            position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+            color: var(--text-light); pointer-events: none;
         }
         .lm-search-input {
-            width: 100%;
-            padding: 10px 14px 10px 42px;
-            border: 1.5px solid var(--border);
-            border-radius: 12px;
-            font-size: 14px;
-            color: var(--text-primary);
-            background: var(--white);
-            transition: all 0.2s ease;
-            outline: none;
-            font-family: inherit;
+            width: 100%; box-sizing: border-box; height: 38px; padding: 0 12px 0 36px;
+            border: 1.5px solid var(--border); border-radius: 10px; font-size: 13px;
+            color: var(--text-primary); background: var(--white); outline: none; font-family: inherit;
+            transition: border-color .15s ease, box-shadow .15s ease;
         }
-        .lm-search-input:focus {
-            border-color: var(--primary);
-            box-shadow: 0 0 0 4px rgba(20, 93, 160, 0.1);
-        }
+        .lm-search-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(20, 93, 160, 0.1); }
         .lm-search-input::placeholder { color: var(--text-light); }
 
-        .lm-btn-reset {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 6px;
-            padding: 10px 14px;
-            background: var(--white);
-            color: var(--text-muted);
-            border: 1.5px solid var(--border);
-            border-radius: 12px;
-            font-size: 13px;
-            font-weight: 500;
-            text-decoration: none;
-            transition: all 0.2s ease;
-            white-space: nowrap;
-            width: 100%;
+        .lm-btn-toggle-filter,
+        .lm-btn-reset,
+        .lm-btn-secondary,
+        .lm-btn-primary {
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            height: 38px; padding: 0 14px; box-sizing: border-box; border-radius: 10px;
+            font-size: 13px; font-weight: 600; white-space: nowrap; text-decoration: none;
+            font-family: inherit; cursor: pointer; flex: 1 1 auto; transition: all .15s ease;
         }
-        .lm-btn-reset:hover {
-            background: var(--danger-light);
-            border-color: #fecaca;
-            color: var(--danger);
+        .lm-btn-toggle-filter,
+        .lm-btn-reset,
+        .lm-btn-secondary {
+            background: var(--white); color: var(--text-muted); border: 1.5px solid var(--border);
         }
-
-        .lm-btn-toggle-filter {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 6px;
-            padding: 10px 16px;
-            background: var(--white);
-            color: var(--text-muted);
-            border: 1.5px solid var(--border);
-            border-radius: 12px;
-            font-size: 13px;
-            font-weight: 500;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            white-space: nowrap;
-            position: relative;
-            font-family: inherit;
-            width: 100%;
-        }
-        .lm-btn-toggle-filter:hover {
-            border-color: var(--primary);
-            color: var(--primary);
-        }
-        .lm-btn-toggle-filter.active {
-            background: var(--primary);
-            border-color: var(--primary);
-            color: #fff;
-        }
+        .lm-btn-toggle-filter:hover,
+        .lm-btn-secondary:hover { border-color: var(--primary); color: var(--primary); }
+        .lm-btn-toggle-filter.active { background: var(--primary); border-color: var(--primary); color: #fff; }
         .lm-btn-toggle-filter.active svg { stroke: #fff; }
         .lm-filter-badge {
-            background: var(--error);
-            color: #fff;
-            font-size: 10px;
-            font-weight: 700;
-            padding: 2px 6px;
-            border-radius: 10px;
-            min-width: 18px;
-            text-align: center;
+            background: var(--error); color: #fff; font-size: 10px; font-weight: 700;
+            padding: 1px 6px; border-radius: 10px; min-width: 18px; text-align: center;
         }
-        .lm-btn-toggle-filter.active .lm-filter-badge {
-            background: rgba(255,255,255,0.3);
+        .lm-btn-toggle-filter.active .lm-filter-badge { background: rgba(255,255,255,0.3); }
+        .lm-btn-reset:hover { background: var(--danger-light); border-color: #fecaca; color: var(--error); }
+        .lm-btn-primary {
+            background: linear-gradient(135deg, var(--primary-dark), var(--primary)); color: #fff; border: none;
+            box-shadow: 0 2px 8px rgba(10, 61, 98, 0.2);
         }
+        .lm-btn-primary:hover { box-shadow: 0 4px 14px rgba(10, 61, 98, 0.3); }
 
-        /* ========================================== */
-        /* FILTER PANEL                               */
-        /* ========================================== */
+        /* Export Dropdown */
+        .lm-export-menu { position: relative; flex: 1 1 auto; }
+        .lm-export-menu > summary { list-style: none; width: 100%; }
+        .lm-export-menu > summary::-webkit-details-marker { display: none; }
+        .lm-export-chevron { transition: transform .15s ease; }
+        .lm-export-menu[open] .lm-export-chevron { transform: rotate(180deg); }
+        .lm-export-dropdown {
+            position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; min-width: 224px;
+            padding: 6px; background: var(--white); border: 1px solid var(--border); border-radius: 10px;
+            box-shadow: 0 14px 30px rgba(15, 23, 42, 0.14);
+        }
+        .lm-export-dropdown a {
+            display: flex; flex-direction: column; gap: 2px; padding: 8px 10px;
+            color: var(--text-primary); text-decoration: none; border-radius: 8px;
+        }
+        .lm-export-dropdown a:hover { color: var(--primary); background: rgba(20, 93, 160, 0.06); }
+        .lm-export-dropdown span { font-size: 13px; font-weight: 600; }
+        .lm-export-dropdown small { color: var(--text-muted); font-size: 11px; }
+
+        /* ========== FILTER PANEL ========== */
         .lm-filter-panel {
-            background: var(--gray-50);
-            border-top: 1px solid var(--border-light);
-            margin: 0;
-            padding: 14px 16px;
-            animation: lmSlideDown 0.2s ease;
+            margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-light);
         }
-        @keyframes lmSlideDown {
-            from { opacity: 0; transform: translateY(-6px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-        .lm-filter-grid {
-            display: flex;
-            flex-direction: column;
-            gap: 14px;
-        }
-        .lm-filter-group {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-        }
+        .lm-filter-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+        .lm-filter-group { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
         .lm-filter-label {
-            font-size: 11px;
-            font-weight: 600;
-            color: var(--text-muted);
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
+            font-size: 11px; font-weight: 600; color: var(--text-muted);
+            text-transform: uppercase; letter-spacing: 0.04em;
         }
         .lm-filter-input {
-            width: 100%;
-            padding: 10px 14px;
-            border: 1.5px solid var(--border);
-            border-radius: 10px;
-            font-size: 13px;
-            color: var(--text-primary);
-            background: var(--white);
-            transition: all 0.2s ease;
-            outline: none;
-            font-family: inherit;
+            width: 100%; box-sizing: border-box; height: 36px; padding: 0 10px;
+            border: 1.5px solid var(--border); border-radius: 9px; font-size: 13px;
+            color: var(--text-primary); background: var(--white); outline: none; font-family: inherit;
+            transition: border-color .15s ease, box-shadow .15s ease;
         }
-        .lm-filter-input:focus {
-            border-color: var(--primary);
-            box-shadow: 0 0 0 4px rgba(20, 93, 160, 0.1);
-        }
-        .lm-filter-actions {
-            display: flex;
-            justify-content: flex-end;
-        }
+        .lm-filter-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(20, 93, 160, 0.1); }
+        .lm-filter-actions { display: flex; align-items: flex-end; justify-content: flex-end; }
         .lm-btn-apply {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 6px;
-            padding: 10px 20px;
-            background: var(--primary);
-            color: #fff;
-            border: none;
-            border-radius: 10px;
-            font-size: 13px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            font-family: inherit;
+            display: inline-flex; align-items: center; justify-content: center;
+            height: 36px; padding: 0 18px; width: 100%; box-sizing: border-box;
+            background: var(--primary); color: #fff; border: none; border-radius: 9px;
+            font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit;
+            transition: background .15s ease;
         }
         .lm-btn-apply:hover { background: var(--primary-dark); }
 
-        /* ========================================== */
-        /* TABLE CARD                                 */
-        /* ========================================== */
-        .lm-table-card {
-            background: var(--white);
-            border: 1px solid var(--border-light);
-            border-radius: 16px;
-            overflow: hidden;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-            transition: opacity 0.15s ease;
-        }
-        .lm-table-wrap {
-            overflow-x: auto;
-        }
-        .lm-data-table {
-            width: 100%;
-            border-collapse: collapse;
-            min-width: 900px;
-        }
-        .lm-data-table th {
-            text-align: left;
-            padding: 14px 16px;
-            font-size: 0.6875rem;
-            font-weight: 700;
-            color: var(--text-muted);
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            background: var(--gray-50);
-            border-bottom: 1px solid var(--border-light);
-        }
-        .lm-data-table td {
-            padding: 14px 16px;
-            border-bottom: 1px solid var(--border-light);
-            vertical-align: top;
-            font-size: 0.8125rem;
-        }
-        .lm-data-table tr:last-child td {
-            border-bottom: none;
-        }
-        .lm-data-table tbody tr:hover td {
-            background: var(--gray-50, #F5F7FA);
-        }
-        .lm-clickable-row {
-            cursor: pointer;
-        }
+        /* ========== RESULTS BAR ========== */
+        .lm-results-bar { margin: 4px 2px 8px; font-size: 12px; color: var(--text-muted); }
+        .lm-results-bar strong { color: var(--text-secondary); font-weight: 700; }
 
-        /* ========================================== */
-        /* EMPLOYEE CELL                              */
-        /* ========================================== */
-        .lm-employee {
-            display: flex;
-            align-items: center;
-            gap: 10px;
+        /* ========== TABLE (mobile-first: kartu ringkas) ========== */
+        .lm-table-card { background: transparent; }
+        .lm-table { width: 100%; border-collapse: collapse; }
+        .lm-table thead { display: none; }
+        .lm-table tbody { display: flex; flex-direction: column; gap: 8px; }
+        .lm-row {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px;
+            background: var(--white); border: 1px solid var(--border); border-radius: 12px;
+            padding: 12px; box-sizing: border-box; cursor: pointer;
+            transition: border-color .15s ease, background .15s ease;
         }
-        .lm-employee-avatar {
-            width: 36px;
-            height: 36px;
-            border-radius: 10px;
-            background: rgba(20, 93, 160, 0.08);
-            color: var(--primary);
-            font-size: 0.8rem;
-            font-weight: 700;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
+        .lm-row:hover { border-color: rgba(20, 93, 160, 0.35); }
+        .lm-row:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        .lm-td { display: block; min-width: 0; }
+        .lm-td[data-label]::before {
+            content: attr(data-label); display: block; font-size: 10px; font-weight: 600;
+            text-transform: uppercase; letter-spacing: .04em; color: var(--text-light); margin-bottom: 2px;
         }
+        .lm-td--employee { grid-column: 1 / -1; }
+
         .lm-employee-name {
-            font-size: 0.8125rem;
-            font-weight: 600;
-            color: var(--text-primary);
-            text-decoration: none;
-        }
-        .lm-employee-name:hover {
-            color: var(--primary);
-        }
-        .lm-employee-detail {
-            font-size: 0.75rem;
-            color: var(--text-muted);
-        }
-
-        /* ========================================== */
-        /* DATE CELL                                  */
-        /* ========================================== */
-        .lm-date-cell {
-            line-height: 1.4;
-        }
-        .lm-date-main {
-            font-size: 0.8125rem;
-            font-weight: 500;
-            color: var(--text-primary);
-        }
-        .lm-date-range {
-            display: block;
-            font-size: 0.75rem;
-            color: var(--text-muted);
-            margin-top: 2px;
-        }
-
-        /* ========================================== */
-        /* TYPE BADGE                                 */
-        /* ========================================== */
-        .lm-type-cell {
-            display: flex;
-            flex-direction: column;
-            align-items: flex-start;
-            gap: 4px;
-        }
-        .lm-type {
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            padding: 5px 10px;
-            border-radius: 8px;
-            font-size: 0.75rem;
-            font-weight: 600;
-        }
-        .lm-type--default { background: var(--gray-100); color: var(--text-secondary); }
-        .lm-type--cuti    { background: rgba(59, 130, 246, 0.1); color: var(--info); }
-        .lm-type--sakit   { background: rgba(245, 158, 11, 0.1); color: #b45309; }
-        .lm-type--izin    { background: rgba(20, 93, 160, 0.08); color: var(--primary); }
-        .lm-type--dinas   { background: rgba(147, 51, 234, 0.1); color: #7c3aed; }
-        .lm-deduction-note {
-            font-size: 0.6875rem;
-            font-weight: 600;
-            line-height: 1.2;
-        }
-        .lm-deduction-note--leave { color: var(--error); }
-        .lm-deduction-note--meal-allowance { color: #f97316; }
-
-        /* ========================================== */
-        /* STATUS BADGE (PILL)                        */
-        /* ========================================== */
-        .lm-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            padding: 5px 10px;
-            border-radius: 9999px;
-            font-size: 0.6875rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.03em;
-            white-space: nowrap;
-        }
-        .lm-badge--success { background: rgba(34, 197, 94, 0.1); color: #15803d; }
-        .lm-badge--error   { background: rgba(239, 68, 68, 0.1); color: #b91c1c; }
-        .lm-badge--warning { background: rgba(245, 158, 11, 0.1); color: #a16207; }
-        .lm-badge--teal    { background: rgba(20, 184, 166, 0.1); color: #0f766e; border: 1px solid rgba(20, 184, 166, 0.2); }
-        .lm-badge--neutral { background: var(--gray-100); color: var(--text-muted); }
-
-        /* ========================================== */
-        /* APPROVER HINT                              */
-        /* ========================================== */
-        .lm-approver-hint {
-            font-size: 0.6875rem;
-            color: var(--text-muted);
-            margin-top: 4px;
+            display: inline-block; font-size: 14px; font-weight: 700; color: var(--text-primary);
             line-height: 1.3;
         }
-
-        /* ========================================== */
-        /* ACTIONS                                    */
-        /* ========================================== */
-        .lm-actions-cell {
-            text-align: right;
-            white-space: nowrap;
+        .lm-row:hover .lm-employee-name { color: var(--primary); }
+        .lm-employee-meta {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+            margin-top: 2px; font-size: 11.5px; color: var(--text-muted); line-height: 1.35;
         }
-        .lm-action-btn {
-            width: 32px;
-            height: 32px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            border-radius: 8px;
-            border: none;
-            background: transparent;
+        .lm-meta-sep { color: var(--text-light); }
+        .lm-employee-pt { color: var(--text-secondary); font-weight: 500; }
+
+        .lm-date-cell { line-height: 1.35; font-variant-numeric: tabular-nums; }
+        .lm-date-main { display: block; font-size: 13px; font-weight: 600; color: var(--text-primary); white-space: nowrap; }
+        .lm-date-range { display: block; font-size: 11.5px; color: var(--text-muted); margin-top: 1px; white-space: nowrap; }
+        .lm-date-time { display: block; font-size: 11.5px; color: var(--primary); font-weight: 600; margin-top: 1px; }
+
+        .lm-type-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+        .lm-type {
+            display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 6px;
+            font-size: 12px; font-weight: 600; line-height: 1.3; white-space: nowrap;
+        }
+        .lm-type--default { background: var(--gray-100); color: var(--text-secondary); }
+        .lm-type--cuti    { background: rgba(59, 130, 246, 0.1); color: #1d4ed8; }
+        .lm-type--sakit   { background: rgba(245, 158, 11, 0.12); color: #b45309; }
+        .lm-type--izin    { background: rgba(20, 93, 160, 0.08); color: var(--primary); }
+        .lm-type--dinas   { background: rgba(147, 51, 234, 0.1); color: #7c3aed; }
+
+        .lm-deduction-note { font-size: 11px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+        .lm-deduction-note--leave { color: var(--error); }
+        .lm-deduction-note--meal-allowance { color: #ea580c; }
+
+        .lm-badge {
+            display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 9999px;
+            font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;
+            white-space: nowrap; line-height: 1.3;
+        }
+        .lm-badge--success { background: rgba(34, 197, 94, 0.12); color: #15803d; }
+        .lm-badge--error   { background: rgba(239, 68, 68, 0.12); color: #b91c1c; }
+        .lm-badge--warning { background: rgba(245, 158, 11, 0.14); color: #a16207; }
+        .lm-badge--teal    { background: rgba(20, 184, 166, 0.12); color: #0f766e; }
+        .lm-badge--neutral { background: var(--gray-100); color: var(--text-muted); }
+
+        .lm-approver-hint { font-size: 11px; color: var(--text-muted); margin-top: 3px; line-height: 1.3; overflow-wrap: anywhere; }
+        .lm-approver-hint strong { color: var(--text-secondary); font-weight: 600; }
+
+        .lm-submitted-date { font-size: 12.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .lm-submitted-time { font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; margin-top: 1px; }
+
+        .lm-row-empty {
+            display: block; background: var(--white); border: 1px solid var(--border); border-radius: 12px;
+        }
+        .lm-row-empty td { display: block; text-align: center; padding: 36px 20px; }
+        .lm-empty-title { font-size: 14px; font-weight: 600; color: var(--text-secondary); margin: 0 0 4px; }
+        .lm-empty-desc { font-size: 12.5px; color: var(--text-muted); margin: 0; }
+
+        .lm-pagination { margin-top: 16px; }
+
+        /* ========== INSTANT DETAIL MODAL ========== */
+        .lm-modal {
+            position: fixed; z-index: 1100; inset: 0; display: grid; place-items: center; padding: 16px;
+        }
+        .lm-modal[hidden] { display: none; }
+        .lm-modal__backdrop {
+            position: absolute; inset: 0; background: rgba(15, 23, 42, 0.52); backdrop-filter: blur(2px);
+        }
+        .lm-modal__dialog {
+            position: relative; width: min(100%, 560px); max-height: min(86vh, 680px);
+            display: flex; flex-direction: column; overflow: hidden;
+            border-radius: 16px; background: var(--white);
+            box-shadow: 0 24px 60px rgba(15, 23, 42, 0.26);
+        }
+        .lm-modal__header {
+            display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+            padding: 16px 20px; border-bottom: 1px solid var(--border-light);
+        }
+        .lm-modal__title-wrap { min-width: 0; }
+        .lm-modal__eyebrow {
+            margin: 0 0 2px; color: var(--text-muted); font-size: 11px; font-weight: 700;
+            letter-spacing: .05em; text-transform: uppercase;
+        }
+        .lm-modal__header h2 {
+            margin: 0; color: var(--text-primary); font-size: 17px; font-weight: 800; line-height: 1.3;
+        }
+        .lm-modal__meta {
+            margin: 3px 0 0; color: var(--text-muted); font-size: 12px; line-height: 1.35;
+        }
+        .lm-modal__close {
+            display: flex; align-items: center; justify-content: center; width: 34px; height: 34px;
+            flex: 0 0 auto; padding: 0; border: 1px solid var(--border); border-radius: 8px;
+            background: var(--white); color: var(--text-muted); cursor: pointer; transition: all .15s ease;
+        }
+        .lm-modal__close:hover { color: var(--error); border-color: #fecaca; background: var(--danger-light); }
+
+        .lm-modal__body {
+            overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px;
+        }
+        .lm-modal__badges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+        .lm-modal__grid {
+            display: grid; grid-template-columns: 1fr; gap: 10px;
+            padding: 12px; border-radius: 10px; background: var(--gray-50); border: 1px solid var(--border-light);
+        }
+        .lm-modal__field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        .lm-modal__field[hidden] { display: none; }
+        .lm-modal__label {
+            font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
             color: var(--text-muted);
-            cursor: pointer;
-            transition: all 0.2s ease;
-            text-decoration: none;
         }
-        .lm-action-btn:hover {
-            background: var(--gray-50);
-            color: var(--primary);
+        .lm-modal__value {
+            font-size: 13px; font-weight: 600; color: var(--text-primary); line-height: 1.4;
+            font-variant-numeric: tabular-nums;
         }
+        .lm-modal__sub { font-size: 12px; font-weight: 600; color: var(--primary); }
+        .lm-modal__deductions { display: flex; flex-direction: column; gap: 3px; margin-top: 2px; }
+        .lm-modal__section { display: flex; flex-direction: column; gap: 4px; }
+        .lm-modal__section[hidden] { display: none; }
+        .lm-modal__text {
+            margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--gray-50);
+            border: 1px solid var(--border-light); color: var(--text-secondary);
+            font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+        }
+        .lm-modal__evidence { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+        .lm-evidence-chip {
+            display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px;
+            background: rgba(20, 93, 160, 0.06); border: 1px solid rgba(20, 93, 160, 0.18);
+            color: var(--primary); font-size: 12px; font-weight: 600; text-decoration: none;
+            max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        .lm-evidence-chip:hover { background: rgba(20, 93, 160, 0.12); }
 
-        /* ========================================== */
-        /* CELL HELPERS                               */
-        /* ========================================== */
-        .lm-cell-center { text-align: center; }
-        .lm-cell-muted { color: var(--text-muted); }
-        .lm-cell-sm { font-size: 0.8125rem; }
-        .lm-cell-xs { font-size: 0.75rem; }
+        .lm-modal__footer {
+            display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+            padding: 12px 20px; border-top: 1px solid var(--border-light); background: var(--white);
+        }
+        .lm-modal__footer .lm-btn-secondary,
+        .lm-modal__footer .lm-btn-primary { flex: 0 0 auto; height: 36px; }
 
-        /* ========================================== */
-        /* EMPTY STATE                                */
-        /* ========================================== */
-        .lm-empty {
-            text-align: center;
-            padding: 48px 24px;
-            background: var(--white);
-        }
-        .lm-empty-icon {
-            width: 72px;
-            height: 72px;
-            margin: 0 auto 16px;
-            background: var(--gray-50);
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: var(--text-light);
-        }
-        .lm-empty-title {
-            font-size: 0.9375rem;
-            font-weight: 600;
-            color: var(--text-secondary);
-            margin: 0 0 6px;
-        }
-        .lm-empty-desc {
-            font-size: 0.8125rem;
-            color: var(--text-muted);
-            margin: 0 auto;
-            max-width: 280px;
-            line-height: 1.5;
-        }
-
-        /* ========================================== */
-        /* PAGINATION                                 */
-        /* ========================================== */
-        .lm-pagination {
-            margin-top: 16px;
-        }
-
-        /* ========================================== */
-        /* RESPONSIVE                                 */
-        /* ========================================== */
-        @media (min-width: 480px) {
-            .lm-cta-bar {
-                justify-content: flex-start;
-            }
-            .lm-btn-primary,
-            .lm-btn-secondary,
-            .lm-export-menu {
-                flex: none;
-            }
-            .lm-stats {
-                display: flex;
-                align-items: center;
-                background: var(--white);
-                padding: 14px 20px;
-            }
-            .lm-stat {
-                flex: 1;
-                padding: 0;
-                gap: 4px;
-            }
-            .lm-stat-value {
-                font-size: 1.375rem;
-            }
-            .lm-stat-label {
-                font-size: 0.6875rem;
-                letter-spacing: 0.04em;
-            }
-            .lm-stat-divider {
-                display: block;
-                width: 1px;
-                height: 36px;
-                background: var(--border);
-                flex-shrink: 0;
-            }
-            .lm-search-row {
-                flex-direction: row;
-                align-items: center;
-                flex-wrap: wrap;
-                padding: 16px 20px;
-            }
-            .lm-search-input-wrap {
-                min-width: 260px;
-            }
+        /* ========== TABLET (640px+) ========== */
+        @media (min-width: 640px) {
+            .lm-search-input-wrap { flex: 1 1 240px; }
+            .lm-btn-toggle-filter,
             .lm-btn-reset,
-            .lm-btn-toggle-filter {
-                flex-shrink: 0;
-                width: auto;
-            }
-            .lm-filter-panel {
-                padding: 16px 20px;
-            }
-            .lm-filter-grid {
-                display: grid;
-                grid-template-columns: repeat(2, 1fr);
-                gap: 14px 16px;
-                align-items: end;
-            }
-            .lm-filter-actions {
-                grid-column: 1 / -1;
-                justify-content: flex-end;
-            }
+            .lm-export-menu,
+            .lm-btn-primary { flex: 0 0 auto; }
+            .lm-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .lm-btn-apply { width: auto; }
+            .lm-row { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; }
+            .lm-td--employee { grid-column: 1 / -1; }
+            .lm-modal__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .lm-modal__field--full { grid-column: 1 / -1; }
         }
 
+        /* ========== MEDIUM (768px+) ========== */
         @media (min-width: 768px) {
-            .lm-filter-grid {
-                grid-template-columns: repeat(3, 1fr);
-            }
-            .lm-filter-actions {
-                grid-column: 1 / -1;
-            }
+            .lm-filter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         }
 
+        /* ========== DESKTOP (1024px+): tabel master padat & jelas ========== */
         @media (min-width: 1024px) {
-            .lm-data-table th,
-            .lm-data-table td {
-                padding: 16px 20px;
+            .lm-filter-grid { grid-template-columns: repeat(5, minmax(0, 1fr)) auto; align-items: end; }
+
+            .lm-table-card {
+                background: var(--white); border: 1px solid var(--border); border-radius: 12px;
+                box-shadow: 0 1px 2px rgba(0,0,0,0.03);
             }
+            .lm-table-scroll { overflow-x: auto; border-radius: 12px; }
+            .lm-table { display: table; width: 100%; min-width: 820px; }
+            .lm-table thead { display: table-header-group; }
+            .lm-table tbody { display: table-row-group; }
+            .lm-table th {
+                padding: 10px 14px; text-align: left; white-space: nowrap;
+                font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+                color: var(--text-muted); background: var(--gray-50); border-bottom: 1px solid var(--border);
+            }
+            .lm-row {
+                display: table-row; background: transparent; border: none; border-radius: 0; padding: 0;
+            }
+            .lm-row:hover { background: rgba(20, 93, 160, 0.03); }
+            .lm-row + .lm-row .lm-td { border-top: 1px solid var(--border-light); }
+            .lm-td { display: table-cell; padding: 10px 14px; vertical-align: middle; }
+            .lm-td[data-label]::before { display: none; }
+            .lm-td--employee { min-width: 240px; max-width: 340px; }
+            .lm-td--period { white-space: nowrap; }
+            .lm-td--submitted { white-space: nowrap; }
+
+            .lm-row-empty { display: table-row; border: none; }
+            .lm-row-empty td { display: table-cell; }
         }
     </style>
     @endpush
-
-    <script>
-    function toggleFilterPanel() {
-        const panel = document.getElementById('filterPanel');
-        const btn = document.querySelector('.lm-btn-toggle-filter');
-
-        if (panel.style.display === 'none') {
-            panel.style.display = '';
-            btn.classList.add('active');
-        } else {
-            panel.style.display = 'none';
-            btn.classList.remove('active');
-        }
-    }
-    </script>
 
 </x-app>

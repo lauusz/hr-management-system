@@ -184,16 +184,21 @@ it('allows only the direct supervisor to cancel pending or approved subordinate 
         'status' => OvertimeRequest::STATUS_PENDING_SUPERVISOR,
     ]);
 
-    actingAs($otherSupervisor)->delete(route('supervisor.overtime-requests.destroy', $overtime))->assertForbidden();
+    $reason = ['cancel_reason' => 'Jadwal proyek dibatalkan'];
+    actingAs($otherSupervisor)->delete(route('supervisor.overtime-requests.destroy', $overtime), $reason)->assertForbidden();
+    expect($overtime->fresh()->status)->toBe(OvertimeRequest::STATUS_PENDING_SUPERVISOR);
+
+    actingAs($this->supervisor)->delete(route('supervisor.overtime-requests.destroy', $overtime), ['cancel_reason' => '   '])
+        ->assertSessionHasErrors(['cancel_reason' => 'Alasan pembatalan wajib diisi.']);
     expect($overtime->fresh()->status)->toBe(OvertimeRequest::STATUS_PENDING_SUPERVISOR);
 
     foreach ([OvertimeRequest::STATUS_PENDING_SUPERVISOR, OvertimeRequest::STATUS_APPROVED_SUPERVISOR] as $status) {
         $overtime->update(['status' => $status]);
-        actingAs($this->supervisor)->delete(route('supervisor.overtime-requests.destroy', $overtime))->assertSessionHas('success');
+        actingAs($this->supervisor)->delete(route('supervisor.overtime-requests.destroy', $overtime), $reason)->assertSessionHas('success');
         expect($overtime->fresh()->status)->toBe(OvertimeRequest::STATUS_CANCELLED);
     }
 
     $overtime->update(['status' => OvertimeRequest::STATUS_REJECTED]);
-    actingAs($this->supervisor)->delete(route('supervisor.overtime-requests.destroy', $overtime))->assertSessionHas('error');
+    actingAs($this->supervisor)->delete(route('supervisor.overtime-requests.destroy', $overtime), $reason)->assertSessionHas('error');
     expect($overtime->fresh()->status)->toBe(OvertimeRequest::STATUS_REJECTED);
 });
