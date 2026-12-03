@@ -17,8 +17,6 @@ class AttendanceActionStateService
 {
     public const OPEN_BEFORE_HOURS = 2;
 
-    public const CLOCK_OUT_AFTER_CLOCK_IN_HOURS = 4;
-
     public const CLOCK_OUT_AFTER_START_HOURS = 2;
 
     /** Khusus development: Clock Out ulang pada shift yang sama aktif kembali setelah jeda ini dari Clock Out terakhir. */
@@ -54,6 +52,41 @@ class AttendanceActionStateService
     }
 
     /**
+     * Penanda shift + tanggal kerja jendela terpilih. Disematkan ke formulir saat dibuka dan dicocokkan saat submit;
+     * string kosong bila tidak ada jendela.
+     */
+    public function windowKey(int $userId, ?Carbon $now = null): string
+    {
+        [$selected] = $this->context($userId, ($now ?? now())->copy());
+
+        return $selected ? $selected['work_date'].'|'.$selected['start']->format('H:i:s') : '';
+    }
+
+    /**
+     * Tanggal kerja jendela terpilih; satu-satunya sumber work_date saat menyimpan event (null bila tidak ada jendela/fallback).
+     */
+    public function windowWorkDate(int $userId, ?Carbon $now = null): ?string
+    {
+        [$selected] = $this->context($userId, ($now ?? now())->copy());
+
+        return $selected['work_date'] ?? null;
+    }
+
+    /**
+     * Aksi tombol saat ini (clock_in | clock_out | null bila nonaktif/fallback), untuk validasi submit.
+     */
+    public function currentAction(int $userId, ?Carbon $now = null): ?string
+    {
+        return $this->resolve($userId, $now)['action'];
+    }
+
+    /** Mode fallback (libur/tanpa jadwal) mempertahankan akses dua tombol, sehingga tidak divalidasi. */
+    public function isFallback(int $userId, ?Carbon $now = null): bool
+    {
+        return $this->resolve($userId, $now)['mode'] === 'fallback';
+    }
+
+    /**
      * Khusus development: Clock Out ulang pada shift terpilih yang sudah punya Clock Out.
      * Sumber aturan bersama untuk tombol dan validasi submit: anchor = Clock Out terakhir shift itu
      * (snapshot/tanggal kerja diwarisi), enable_at = anchor + jeda. Null di produksi atau bila belum ada Clock Out.
@@ -84,8 +117,8 @@ class AttendanceActionStateService
     }
 
     /**
-     * Shift terpilih = jendela terakhir yang sudah dibuka. Jika shift itu belum mulai dan shift sebelumnya masih
-     * menunggu Clock Out, shift sebelumnya dipertahankan sampai jam masuk terjadwal shift berikutnya.
+     * Shift terpilih = jendela terakhir yang sudah dibuka (H−2). Jendela baru selalu menang atas Clock In lama
+     * yang belum punya Clock Out.
      *
      * @return array{0: ?array, 1: ?array, 2: ?Carbon, 3: ?EmployeeShift}
      */
@@ -97,14 +130,6 @@ class AttendanceActionStateService
         $selected = $instances->filter(fn (array $i) => $i['opens_at']->lte($now))->last();
         $nextOpen = $instances->first(fn (array $i) => $i['opens_at']->gt($now));
         $changeAt = $nextOpen['opens_at'] ?? null;
-
-        if ($selected && $now->lt($selected['start']) && $selected['events']->isEmpty()) {
-            $held = $instances->filter(fn (array $i) => $i['start']->lt($selected['start']) && $this->pendingClockIn($i))->last();
-            if ($held) {
-                $changeAt = $selected['start'];
-                $selected = $held;
-            }
-        }
 
         return [$selected, $nextOpen, $changeAt, $employeeShift];
     }
@@ -134,13 +159,12 @@ class AttendanceActionStateService
         }
 
         $clockOut = $selected['events']->first(fn ($e) => $e->event_type === AttendanceEvent::CLOCK_OUT);
-        $clockIn = $selected['events']->where('event_type', AttendanceEvent::CLOCK_IN)->sortBy('occurred_at')->first();
 
         if ($clockOut) {
             // Clock Out ulang aktif lagi setelah jeda dari Clock Out terakhir.
             if ($this->reClockOutEnabled() && ($re = $this->reClockOutFor($selected))) {
                 if ($now->gte($re['enable_at'])) {
-                    // reclock_out: Blade tidak boleh menempelkan cooldown 15 menit pada tombol ini.
+                    // reclock_out: Blade tidak boleh menempelkan cooldown reguler pada tombol ini.
                     return $this->state('clock_out', 'Clock Out', true, 'clock_out', null, $changeAt) + ['reclock_out' => true];
                 }
 
@@ -152,20 +176,13 @@ class AttendanceActionStateService
             return $this->state('clock_out_recorded', 'Clock Out tercatat', false, null, null, $changeAt);
         }
 
-        if ($clockIn) {
-            $enableAt = $clockIn->occurred_at->copy()->addHours(self::CLOCK_OUT_AFTER_CLOCK_IN_HOURS);
-            $enabled = $now->gte($enableAt);
-            $next = $enabled || ($changeAt && $changeAt->lt($enableAt)) ? $changeAt : $enableAt;
-
-            return $this->state('clock_out', 'Clock Out', $enabled, 'clock_out', $enabled ? null : $this->hint($enableAt, $selected['tz']), $next);
-        }
-
-        // Belum Clock In: beralih ke Clock Out tepat jam masuk terjadwal + 2 jam (inklusif, zona shift).
+        // Beralih ke Clock Out tepat jam masuk terjadwal + 2 jam (inklusif, zona shift), sudah Clock In atau belum.
         $clockOutOpensAt = $selected['start']->copy()->addHours(self::CLOCK_OUT_AFTER_START_HOURS);
         if ($now->gte($clockOutOpensAt)) {
             return $this->state('clock_out', 'Clock Out', true, 'clock_out', null, $changeAt);
         }
 
+        // Clock In boleh diulang selama jendela masuk (H−2 s.d. H+2, eksklusif) masih terbuka.
         return $this->state('clock_in', 'Clock In', true, 'clock_in', null, $clockOutOpensAt);
     }
 

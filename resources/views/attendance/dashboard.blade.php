@@ -29,7 +29,7 @@
         $clockInEvents = $events->where('event_type', App\Models\AttendanceEvent::CLOCK_IN);
         $clockOutEvents = $events->where('event_type', App\Models\AttendanceEvent::CLOCK_OUT);
         $latestAttendanceEvent = $latestAttendanceEvent ?? null;
-        $isAttendanceCooldownActive = $latestAttendanceEvent?->occurred_at->gt(now()->subMinutes(15));
+        $isAttendanceCooldownActive = $latestAttendanceEvent?->occurred_at->gt(now()->subMinutes(5));
         $cooldownLabel = $latestAttendanceEvent?->event_type === App\Models\AttendanceEvent::CLOCK_IN ? 'Clock In' : 'Clock Out';
         $cooldownMessage = $latestAttendanceEvent ? "Anda sudah {$cooldownLabel} pada pukul {$latestAttendanceEvent->local_occurred_at->format('H:i')}." : null;
     @endphp
@@ -82,8 +82,8 @@
         @php
             $actionState = $actionState ?? ['mode' => 'fallback', 'hint' => null, 'change_at' => null];
             $isFallbackAction = $actionState['mode'] === 'fallback';
-            $cooldownAttrs = $isAttendanceCooldownActive && empty($actionState['reclock_out'])
-                ? 'data-attendance-cooldown data-attendance-cooldown-until="'.e($latestAttendanceEvent->occurred_at->copy()->addMinutes(15)->toIso8601String()).'" data-attendance-cooldown-message="'.e($cooldownMessage).'"'
+            $cooldownAttrs = $isAttendanceCooldownActive && empty($actionState['reclock_out']) && ($actionState['action'] ?? null) !== 'clock_in'
+                ? 'data-attendance-cooldown data-attendance-cooldown-until="'.e($latestAttendanceEvent->occurred_at->copy()->addMinutes(5)->toIso8601String()).'" data-attendance-cooldown-message="'.e($cooldownMessage).'"'
                 : '';
         @endphp
         <nav class="attendance-action-dock attendance-action-dock--sticky @unless($isFallbackAction) attendance-action-dock--single @endunless" aria-label="Aksi presensi" @if($actionState['change_at']) data-attendance-change-at="{{ $actionState['change_at'] }}" @endif>

@@ -16,7 +16,7 @@
       ];
       $latestAttendanceEvent = $latestAttendanceEvent ?? null;
       $todayAttendanceEvents = $todayAttendanceEvents ?? collect();
-      $isAttendanceCooldownActive = $latestAttendanceEvent?->occurred_at->gt(now()->subMinutes(15));
+      $isAttendanceCooldownActive = $latestAttendanceEvent?->occurred_at->gt(now()->subMinutes(5));
       $cooldownLabel = $latestAttendanceEvent?->event_type === App\Models\AttendanceEvent::CLOCK_IN ? 'Clock In' : 'Clock Out';
       $cooldownMessage = $latestAttendanceEvent ? "Anda sudah {$cooldownLabel} pada pukul {$latestAttendanceEvent->local_occurred_at->format('H:i')}." : null;
       $hour = now()->hour;
@@ -95,8 +95,8 @@
       @php
         $actionState = $actionState ?? ['mode' => 'fallback', 'enabled' => true, 'action' => null, 'label' => '', 'hint' => null, 'change_at' => null];
         $dashAction = $actionState['mode'] === 'fallback' ? 'open' : $actionState['action'];
-        $dashCooldownAttrs = $isAttendanceCooldownActive && $dashAction && empty($actionState['reclock_out'])
-          ? 'data-attendance-cooldown data-attendance-cooldown-until="'.e($latestAttendanceEvent->occurred_at->copy()->addMinutes(15)->toIso8601String()).'" data-attendance-cooldown-message="'.e($cooldownMessage).'"'
+        $dashCooldownAttrs = $isAttendanceCooldownActive && $dashAction && $dashAction !== 'clock_in' && empty($actionState['reclock_out'])
+          ? 'data-attendance-cooldown data-attendance-cooldown-until="'.e($latestAttendanceEvent->occurred_at->copy()->addMinutes(5)->toIso8601String()).'" data-attendance-cooldown-message="'.e($cooldownMessage).'"'
           : '';
         $clockInTime = $actionState['clock_in_time'] ?? null;
         $clockOutTime = $actionState['clock_out_time'] ?? null;

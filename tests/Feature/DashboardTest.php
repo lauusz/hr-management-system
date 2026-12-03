@@ -130,7 +130,7 @@ it('keeps attendance action colors above the generic action card style', functio
 
 it('shows the attendance cooldown modal after a recent Clock Out', function () {
     $user = User::factory()->create();
-    $clockOutAt = now()->subMinutes(5)->second(0);
+    $clockOutAt = now()->subMinutes(3)->second(0);
     AttendanceEvent::factory()->forUser($user)->clockOut()->create([
         'occurred_at' => $clockOutAt,
     ]);

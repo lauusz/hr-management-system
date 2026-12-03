@@ -26,7 +26,7 @@ class AttendanceController extends Controller
 {
     use BuildsOvertimeMasterRecap; // resolveDateFilter(): periode 26–25 WIB / rentang manual, dipakai bersama Master Lembur
 
-    private const EVENT_COOLDOWN_MINUTES = 15;
+    private const EVENT_COOLDOWN_MINUTES = 5;
 
     private const MAX_LOCATION_ACCURACY_METERS = 100;
 
@@ -116,6 +116,7 @@ class AttendanceController extends Controller
     public function showClockInForm()
     {
         return view('attendance.clock_in', [
+            'windowKey' => app(AttendanceActionStateService::class)->windowKey(Auth::id()),
             'officeHoliday' => $this->activeOfficeHoliday(),
             ...$this->flexibleAttendanceContext(),
         ]);
@@ -125,6 +126,7 @@ class AttendanceController extends Controller
     {
         return view('attendance.clock_out', [
             'attendance' => null,
+            'windowKey' => app(AttendanceActionStateService::class)->windowKey(Auth::id()),
             ...$this->flexibleAttendanceContext(),
         ]);
     }
@@ -195,6 +197,7 @@ class AttendanceController extends Controller
             'lng' => ['required', 'numeric'],
             'accuracy' => ['required', 'numeric', 'min:0', 'max:'.self::MAX_LOCATION_ACCURACY_METERS],
             'notes' => $isRemote && $eventType === AttendanceEvent::CLOCK_IN ? ['required', 'string'] : ['nullable', 'string'],
+            'window_key' => ['nullable', 'string'],
         ], [
             'accuracy.required' => 'Aktifkan Lokasi Presisi sebelum melakukan presensi.',
             'accuracy.max' => 'Akurasi lokasi terlalu lemah. Aktifkan Lokasi Presisi, lalu coba lagi.',
@@ -203,7 +206,27 @@ class AttendanceController extends Controller
         $user = Auth::user();
         $photoPath = null;
 
-        if ($cooldownEvent = $this->blockingEvent($user->id, $eventType, $isRemote, now())) {
+        // Satu hasil jendela untuk validasi dan penyimpanan: formulir terikat shift + tanggal kerja saat dibuka (klien lama tanpa
+        // window_key dilewati), dan Clock In ganda/di luar jendela selalu ditolak. Fallback (libur) tetap dua tombol.
+        $states = app(AttendanceActionStateService::class);
+        $now = now();
+        $state = $states->resolve($user->id, $now);
+        // Fallback (libur/tanpa jadwal) memakai alur tanggal existing, bukan jendela terdekat.
+        $targetWorkDate = $state['mode'] === 'fallback' ? null : $states->windowWorkDate($user->id, $now);
+        // Clock In reguler terjadwal: boleh berulang di dalam jendela, selalu ditolak di luarnya (dengan atau tanpa window_key) dan tanpa cooldown.
+        $windowedClockIn = ! $isRemote && $eventType === AttendanceEvent::CLOCK_IN && $state['mode'] !== 'fallback';
+        if ($state['mode'] !== 'fallback') {
+            $bound = $request->filled('window_key');
+            $keyStale = $bound && (string) $request->input('window_key') !== $states->windowKey($user->id, $now);
+            $wrongAction = $windowedClockIn
+                ? $state['action'] !== 'clock_in'
+                : $bound && $state['action'] !== null && $state['action'] !== strtolower($eventType);
+            if ($keyStale || $wrongAction) {
+                return response()->json(['message' => 'Jadwal presensi berubah. Muat ulang halaman dan coba lagi.'], 409);
+            }
+        }
+
+        if (! $windowedClockIn && $cooldownEvent = $this->blockingEvent($user->id, $eventType, $isRemote, now())) {
             return $this->cooldownResponse($cooldownEvent);
         }
 
@@ -231,8 +254,9 @@ class AttendanceController extends Controller
                 return response()->json(['message' => 'Pembaruan absensi belum tersedia. Hubungi HR atau IT.'], 503);
             }
 
-            $occurredAt = now();
-            $shiftSnapshot = $this->attendanceShiftSnapshot($employeeShift, $occurredAt);
+            // Waktu yang sama dengan validasi jendela, agar event terikat pada jendela yang diperiksa.
+            $occurredAt = $now;
+            $shiftSnapshot = $this->attendanceShiftSnapshot($employeeShift, $occurredAt, $targetWorkDate);
 
             $matchedLocation = null;
             $distance = 0;
@@ -285,11 +309,16 @@ class AttendanceController extends Controller
                 : ($eventType === AttendanceEvent::CLOCK_IN ? 'att_in_' : 'att_out_');
             $photoPath = $this->imageCompressor->compressAndStore($request->file('photo'), 'photo', $folder, $prefix);
 
-            $recordedEvent = DB::transaction(function () use ($user, $eventType, $isRemote, $employeeShift, $matchedLocation, $photoPath, $request, $distance, $isFlexibleEvent, $isOutsideReferenceLocation, $referenceLocationIds, $occurredAt, $shiftSnapshot, $hasTimezoneSnapshot) {
+            $recordedEvent = DB::transaction(function () use ($user, $eventType, $isRemote, $targetWorkDate, $windowedClockIn, $states, $employeeShift, $matchedLocation, $photoPath, $request, $distance, $isFlexibleEvent, $isOutsideReferenceLocation, $referenceLocationIds, $occurredAt, $shiftSnapshot, $hasTimezoneSnapshot) {
                 User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
                 $eventIsWita = (bool) ($shiftSnapshot['schedule_is_wita'] ?? $employeeShift->shift->is_wita);
 
-                if ($cooldownEvent = $this->blockingEvent($user->id, $eventType, $isRemote, $occurredAt)) {
+                if ($windowedClockIn) {
+                    // Periksa ulang jendela setelah kunci pengguna: jadwal berubah atau pengiriman bersamaan tidak boleh lolos.
+                    if ($states->currentAction($user->id, $occurredAt) !== 'clock_in' || $states->windowWorkDate($user->id, $occurredAt) !== $targetWorkDate) {
+                        return ['is_cooldown' => false, 'is_schedule_changed' => true];
+                    }
+                } elseif ($cooldownEvent = $this->blockingEvent($user->id, $eventType, $isRemote, $occurredAt)) {
                     return ['event' => $cooldownEvent, 'is_cooldown' => true];
                 }
 
@@ -326,7 +355,7 @@ class AttendanceController extends Controller
                     return ['is_cooldown' => false, 'is_schedule_changed' => true];
                 }
                 if ($eventType === AttendanceEvent::CLOCK_IN) {
-                    $shiftSnapshot = $this->attendanceShiftSnapshot($currentShift, $occurredAt);
+                    $shiftSnapshot = $this->attendanceShiftSnapshot($currentShift, $occurredAt, $targetWorkDate);
                     $eventIsWita = (bool) ($shiftSnapshot['schedule_is_wita'] ?? $currentShift->shift->is_wita);
                 }
                 if ($shiftSnapshot['schedule_incomplete'] ?? false) {
@@ -480,14 +509,14 @@ class AttendanceController extends Controller
     /**
      * @return array{work_date: string, attendance_shift_id: int, shift_start_time: ?string, shift_end_time: ?string, is_overnight: bool, attendance_location_scope: string}
      */
-    private function attendanceShiftSnapshot(EmployeeShift $employeeShift, Carbon $occurredAt): array
+    private function attendanceShiftSnapshot(EmployeeShift $employeeShift, Carbon $occurredAt, ?string $forcedWorkDate = null): array
     {
         $specialPrevious = false;
         $incompleteForUser = Schema::hasTable('employee_work_schedules') && ! WorkSchedule::scheduleReadable()
             && Schema::hasColumn('employee_work_schedules', 'user_id')
             && WorkSchedule::active()->where('user_id', $employeeShift->user_id)->exists();
         if (WorkSchedule::scheduleReadable()) {
-            $dates = collect(['Asia/Jakarta', 'Asia/Makassar'])->map(fn ($zone) => $occurredAt->copy()->timezone($zone)->toDateString())->unique();
+            $dates = collect(['Asia/Jakarta', 'Asia/Makassar'])->map(fn ($zone) => $occurredAt->copy()->timezone($zone)->toDateString())->when($forcedWorkDate, fn ($c) => $c->push($forcedWorkDate))->unique();
             $previousDates = $dates->map(fn ($date) => Carbon::parse($date)->subDay()->toDateString());
             $schedules = WorkSchedule::active()->where('user_id', $employeeShift->user_id)->whereIn('work_date', $dates->concat($previousDates)->unique())->get();
             $previous = $schedules->first(function ($item) use ($occurredAt) {
@@ -498,10 +527,10 @@ class AttendanceController extends Controller
             $regularLocal = $occurredAt->copy()->timezone($employeeShift->shift?->is_wita ? 'Asia/Makassar' : 'Asia/Jakarta');
             $regularPreviousDay = $employeeShift->shift?->days->first(fn ($day) => (int) $day->day_of_week === $regularLocal->copy()->subDay()->dayOfWeekIso && ! $day->is_holiday);
             $regularPreviousActive = ! $specialPrevious && $regularPreviousDay?->is_overnight && $regularPreviousDay->end_time && $regularLocal->format('H:i:s') <= $regularPreviousDay->end_time;
-            $schedule = $previous && ! $previous->is_holiday && $previous->is_overnight && $previous->end_time
+            $schedule = $forcedWorkDate ? $schedules->first(fn ($item) => $item->work_date->toDateString() === $forcedWorkDate) : ($previous && ! $previous->is_holiday && $previous->is_overnight && $previous->end_time
                 && $occurredAt->copy()->timezone($previous->is_wita ? 'Asia/Makassar' : 'Asia/Jakarta')->format('H:i:s') <= $previous->end_time
                 ? $previous
-                : ($regularPreviousActive ? null : $schedules->first(fn ($item) => $item->work_date->toDateString() === $occurredAt->copy()->timezone($item->is_wita ? 'Asia/Makassar' : 'Asia/Jakarta')->toDateString()));
+                : ($regularPreviousActive ? null : $schedules->first(fn ($item) => $item->work_date->toDateString() === $occurredAt->copy()->timezone($item->is_wita ? 'Asia/Makassar' : 'Asia/Jakarta')->toDateString())));
             if ($schedule) {
                 $snapshot = [
                     'work_date' => $schedule->work_date->toDateString(),
@@ -528,14 +557,14 @@ class AttendanceController extends Controller
             }
         }
         $occurredAt = $occurredAt->copy()->timezone($employeeShift->shift?->is_wita ? 'Asia/Makassar' : 'Asia/Jakarta');
-        $workDate = $occurredAt->copy()->startOfDay();
+        $workDate = $forcedWorkDate ? Carbon::parse($forcedWorkDate, $occurredAt->timezone)->startOfDay() : $occurredAt->copy()->startOfDay();
         $shiftDay = $employeeShift->shift?->days
             ->first(fn ($day) => (int) $day->day_of_week === $workDate->dayOfWeekIso && ! $day->is_holiday);
         $previousWorkDate = $workDate->copy()->subDay();
         $previousShiftDay = $employeeShift->shift?->days
             ->first(fn ($day) => (int) $day->day_of_week === $previousWorkDate->dayOfWeekIso && ! $day->is_holiday);
 
-        if (! $specialPrevious && $previousShiftDay?->is_overnight && $previousShiftDay->end_time
+        if (! $forcedWorkDate && ! $specialPrevious && $previousShiftDay?->is_overnight && $previousShiftDay->end_time
             && $occurredAt->format('H:i:s') <= $previousShiftDay->end_time) {
             $workDate = $previousWorkDate;
             $shiftDay = $previousShiftDay;

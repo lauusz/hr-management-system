@@ -89,23 +89,22 @@ describe('attendance events', function () {
             ->and($event->occurred_at->format('Y-m-d H:i'))->toBe('2031-04-21 17:15');
     });
 
-    it('allows Clock In after Clock Out on the same date', function () {
+    it('rejects Clock In after Clock Out because the button shows Clock Out tercatat', function () {
         $this->post(route('attendance.clockOut'), eventRequestData('clock-out.jpg'))->assertOk();
 
         Carbon::setTestNow(Carbon::parse('2031-04-21 17:30:00', 'Asia/Jakarta'));
 
-        $this->post(route('attendance.clockIn'), eventRequestData('clock-in.jpg'))->assertOk();
+        $this->post(route('attendance.clockIn'), eventRequestData('clock-in.jpg'))->assertStatus(409);
 
-        expect(AttendanceEvent::query()->where('user_id', $this->user->id)->pluck('event_type')->all())
-            ->toContain(AttendanceEvent::CLOCK_IN, AttendanceEvent::CLOCK_OUT);
+        expect(AttendanceEvent::query()->where('user_id', $this->user->id)->count())->toBe(1);
     });
 
-    it('rejects any new attendance event within fifteen minutes of the last event', function () {
+    it('rejects a new Clock Out within five minutes of the last event', function () {
         $this->post(route('attendance.clockOut'), eventRequestData('clock-out.jpg'))->assertOk();
 
-        Carbon::setTestNow(Carbon::parse('2031-04-21 17:29:00', 'Asia/Jakarta'));
+        Carbon::setTestNow(Carbon::parse('2031-04-21 17:19:59', 'Asia/Jakarta'));
 
-        $this->post(route('attendance.clockIn'), eventRequestData('clock-in.jpg'))
+        $this->post(route('attendance.clockOut'), eventRequestData('clock-out-2.jpg'))
             ->assertStatus(429)
             ->assertJson([
                 'code' => 'attendance_cooldown',
@@ -115,14 +114,41 @@ describe('attendance events', function () {
         expect(AttendanceEvent::query()->where('user_id', $this->user->id)->count())->toBe(1);
     });
 
-    it('allows a new attendance event exactly fifteen minutes after the last event', function () {
+    it('allows a new Clock Out exactly five minutes after the last event', function () {
         $this->post(route('attendance.clockOut'), eventRequestData('clock-out.jpg'))->assertOk();
 
-        Carbon::setTestNow(Carbon::parse('2031-04-21 17:30:00', 'Asia/Jakarta'));
+        Carbon::setTestNow(Carbon::parse('2031-04-21 17:20:00', 'Asia/Jakarta'));
 
-        $this->post(route('attendance.clockIn'), eventRequestData('clock-in.jpg'))->assertOk();
+        $this->post(route('attendance.clockOut'), eventRequestData('clock-out-2.jpg'))->assertOk();
 
         expect(AttendanceEvent::query()->where('user_id', $this->user->id)->count())->toBe(2);
+    });
+
+    it('repeats Clock In inside the window without cooldown, and its button carries no cooldown attribute', function () {
+        Carbon::setTestNow(Carbon::parse('2031-04-21 07:54:00', 'Asia/Jakarta'));
+        $this->post(route('attendance.clockIn'), eventRequestData('in-1.jpg'))->assertOk();
+
+        Carbon::setTestNow(Carbon::parse('2031-04-21 07:55:00', 'Asia/Jakarta'));
+        $this->get(route('attendance.dashboard'))->assertOk()
+            ->assertSee('attendance-action--clock-in', false)
+            ->assertDontSee('data-attendance-cooldown-until', false);
+        $this->get(route('dashboard'))->assertOk()->assertDontSee('data-attendance-cooldown-until', false);
+        $this->post(route('attendance.clockIn'), eventRequestData('in-2.jpg'))->assertOk();
+
+        expect(AttendanceEvent::query()->where('user_id', $this->user->id)->where('event_type', AttendanceEvent::CLOCK_IN)->count())->toBe(2);
+    });
+
+    it('shows the Clock Out button cooldown for five minutes only', function () {
+        AttendanceEvent::factory()->forUser($this->user)->clockOut()->create(['occurred_at' => Carbon::parse('2031-04-21 17:13:00', 'Asia/Jakarta')]);
+
+        $this->get(route('attendance.dashboard'))->assertOk()
+            ->assertSee('data-attendance-cooldown-until="2031-04-21T17:18:00+07:00"', false)
+            ->assertSee('Anda sudah Clock Out pada pukul 17:13.', false);
+        $this->get(route('dashboard'))->assertOk()
+            ->assertSee('data-attendance-cooldown-until="2031-04-21T17:18:00+07:00"', false);
+
+        Carbon::setTestNow(Carbon::parse('2031-04-21 17:18:01', 'Asia/Jakarta'));
+        $this->get(route('attendance.dashboard'))->assertOk()->assertDontSee('data-attendance-cooldown-until', false);
     });
 
     it('shows the last attendance status in a modal while the cooldown is active', function () {
@@ -138,6 +164,7 @@ describe('attendance events', function () {
     });
 
     it('does not mutate a previous-day event when recording a new event', function () {
+        Carbon::setTestNow(Carbon::parse('2031-04-21 08:15:00', 'Asia/Jakarta')); // di dalam jendela Clock In shift 08.00
         $previous = AttendanceEvent::factory()->forUser($this->user)->clockOut()->create([
             'occurred_at' => '2031-04-20 02:00:00',
         ]);
@@ -177,6 +204,7 @@ describe('attendance events', function () {
     });
 
     it('records a flexible Clock In with a reason and preserves its mode after the schedule changes', function () {
+        Carbon::setTestNow(Carbon::parse('2031-04-21 08:15:00', 'Asia/Jakarta')); // di dalam jendela Clock In shift 08.00
         $schedule = EmployeeShift::query()->where('user_id', $this->user->id)->firstOrFail();
         $schedule->update(['is_flexible' => true]);
 
@@ -193,6 +221,7 @@ describe('attendance events', function () {
     });
 
     it('records a flexible Clock In inside a reference location without a reason', function () {
+        Carbon::setTestNow(Carbon::parse('2031-04-21 08:15:00', 'Asia/Jakarta')); // di dalam jendela Clock In shift 08.00
         EmployeeShift::query()->where('user_id', $this->user->id)->update(['is_flexible' => true]);
 
         $this->postJson(route('attendance.clockIn'), eventRequestData())
@@ -206,6 +235,7 @@ describe('attendance events', function () {
     });
 
     it('rejects a flexible Clock In with an invalid reason', function ($reason) {
+        Carbon::setTestNow(Carbon::parse('2031-04-21 08:15:00', 'Asia/Jakarta')); // di dalam jendela Clock In shift 08.00
         EmployeeShift::query()->where('user_id', $this->user->id)->update(['is_flexible' => true]);
 
         $this->postJson(route('attendance.clockIn'), [...eventRequestData(), 'lat' => -7.5, 'notes' => $reason])
@@ -248,6 +278,7 @@ describe('attendance events', function () {
     });
 
     it('rejects a recording if the schedule mode changes while the photo is prepared', function () {
+        Carbon::setTestNow(Carbon::parse('2031-04-21 08:15:00', 'Asia/Jakarta')); // di dalam jendela Clock In shift 08.00
         $schedule = EmployeeShift::query()->where('user_id', $this->user->id)->firstOrFail();
         $schedule->update(['is_flexible' => true]);
         $compressor = Mockery::mock(ImageCompressor::class);

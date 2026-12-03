@@ -879,6 +879,7 @@
             formData.append('lng', userLng);
             formData.append('accuracy', userAccuracy);
             formData.append('photo', imageBlob, 'clock-out.jpg');
+            formData.append('window_key', @json($windowKey ?? ''));
             if (attendanceReason) formData.append('notes', attendanceReason.value.trim());
 
             function firstErrorMessage(data, fallback) {
