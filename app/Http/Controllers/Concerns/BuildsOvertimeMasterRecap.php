@@ -98,6 +98,18 @@ trait BuildsOvertimeMasterRecap
     }
 
     /**
+     * Fee lembur dari total menit bersih per kelompok hari: Senin–Sabtu Rp8.000/jam, Minggu Rp15.000/jam,
+     * proporsional per menit, dibulatkan ke rupiah penuh per kelompok lalu dijumlahkan.
+     */
+    private static function overtimeFees(int $weekdayMinutes, int $sundayMinutes): array
+    {
+        $weekdayFee = (int) round($weekdayMinutes * 8000 / 60);
+        $sundayFee = (int) round($sundayMinutes * 15000 / 60);
+
+        return ['weekdays_fee' => $weekdayFee, 'sunday_fee' => $sundayFee, 'total_fee' => $weekdayFee + $sundayFee];
+    }
+
+    /**
      * Total lembur Disetujui per karyawan (per user_id) pada rentang efektif: jumlah pengajuan, Senin–Sabtu, Minggu, dan grand total (menit).
      * Satu query pengajuan (+ eager load nama), diagregasi di PHP, diurutkan menurut nama, dipaginasi lewat `recap_page`
      * agar independen dari pagination riwayat.
@@ -125,7 +137,7 @@ trait BuildsOvertimeMasterRecap
                 'sunday' => $sunday,
                 'weekdays' => $weekdays,
                 'total' => $sunday + $weekdays,
-            ];
+            ] + self::overtimeFees($weekdays, $sunday);
         })->sort(fn ($a, $b) => strcasecmp($a['name'], $b['name']) ?: $a['user_id'] <=> $b['user_id'])->values();
 
         $perPage = 15;

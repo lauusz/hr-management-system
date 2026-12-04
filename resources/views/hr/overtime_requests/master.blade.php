@@ -175,6 +175,7 @@
             $formatRecap = fn (int $m) => intdiv($m, 60) > 0
                 ? intdiv($m, 60).' jam'.($m % 60 ? ' '.($m % 60).' menit' : '')
                 : ($m ? $m.' menit' : '0 jam');
+            $formatRupiah = fn (int $n) => 'Rp'.number_format($n, 0, ',', '.');
         @endphp
         @if($approvedSummary ?? null)
             <div class="hom-section-bar">
@@ -189,7 +190,7 @@
                     <span class="hom-summary-label">Total Minggu</span>
                     <strong class="hom-summary-value">{{ $formatRecap($approvedSummary['sunday']) }}</strong>
                 </div>
-                <div class="hom-summary-item">
+                <div class="hom-summary-item hom-summary-item--grand">
                     <span class="hom-summary-label">Grand Total</span>
                     <strong class="hom-summary-value hom-summary-value--total">{{ $formatRecap($approvedSummary['total']) }}</strong>
                 </div>
@@ -215,6 +216,9 @@
                             <th>Senin–Sabtu</th>
                             <th>Minggu</th>
                             <th>Grand Total</th>
+                            <th>Total Fee Senin–Sabtu</th>
+                            <th>Total Fee Minggu</th>
+                            <th>Grand Total Fee</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -225,10 +229,28 @@
                                 </td>
                                 <td>{{ $formatRecap($row['weekdays']) }}</td>
                                 <td>{{ $formatRecap($row['sunday']) }}</td>
-                                <td>{{ $formatRecap($row['total']) }}</td>
+                                <td class="hom-recap-grand">{{ $formatRecap($row['total']) }}</td>
+                                <td>{{ $formatRupiah($row['weekdays_fee']) }}</td>
+                                <td>{{ $formatRupiah($row['sunday_fee']) }}</td>
+                                <td class="hom-recap-grand">
+                                    <span class="hom-copy-wrap">
+                                        {{ $formatRupiah($row['total_fee']) }}
+                                        {{-- Nilai salin: angka Indonesia tanpa Rp, mis. 100.000 --}}
+                                        <button type="button" class="hom-copy-btn" data-copy-fee="{{ number_format($row['total_fee'], 0, ',', '.') }}" title="Salin Grand Total Fee" aria-label="Salin Grand Total Fee">
+                                            <svg class="hom-icon-copy" width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                <rect x="9" y="9" width="11" height="11" rx="2" stroke-width="2"/>
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15V6a2 2 0 012-2h9"/>
+                                            </svg>
+                                            <svg class="hom-icon-check" width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/>
+                                            </svg>
+                                        </button>
+                                        <span class="sr-only" role="status"></span>
+                                    </span>
+                                </td>
                             </tr>
                         @empty
-                            <tr><td colspan="4" class="hom-recap-empty">Tidak ada lembur Disetujui pada rentang dan pencarian ini.</td></tr>
+                            <tr><td colspan="7" class="hom-recap-empty">Tidak ada lembur Disetujui pada rentang dan pencarian ini.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -612,6 +634,49 @@
             }
         })();
     </script>
+    <script data-overtime-copy-fee>
+        (() => {
+            async function copyText(text) {
+                if (navigator.clipboard?.writeText && window.isSecureContext) {
+                    await navigator.clipboard.writeText(text);
+                    return;
+                }
+                // Fallback untuk akses HTTP non-secure (mis. intranet).
+                const active = document.activeElement;
+                const area = document.createElement('textarea');
+                area.value = text;
+                area.setAttribute('readonly', '');
+                area.style.cssText = 'position:fixed;opacity:0';
+                document.body.append(area);
+                area.select();
+                const ok = document.execCommand('copy');
+                area.remove();
+                active?.focus?.();
+                if (!ok) throw new Error('copy failed');
+            }
+
+            // Delegasi di document: tetap jalan setelah isi tabel dimuat ulang (cari/filter/paginasi).
+            document.addEventListener('click', async (event) => {
+                const button = event.target.closest('[data-copy-fee]');
+                if (!button) return;
+
+                try {
+                    await copyText(button.dataset.copyFee);
+                } catch {
+                    return;
+                }
+
+                const announce = button.nextElementSibling;
+                announce.textContent = 'Tersalin';
+                button.classList.add('is-copied');
+                clearTimeout(button.copyTimer);
+                button.copyTimer = setTimeout(() => {
+                    announce.textContent = '';
+                    button.classList.remove('is-copied');
+                }, 2000);
+            });
+        })();
+    </script>
     @include('hr._master_ajax')
     <script data-overtime-live-search>
         (() => {
@@ -829,7 +894,14 @@
         .hom-recap-table tbody tr:hover td { background: rgba(20, 93, 160, 0.03); }
         .hom-recap-table th:nth-child(n+2),
         .hom-recap-table td:nth-child(n+2) { text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
-        .hom-recap-table td:last-child { font-weight: 800; color: var(--primary-dark, #0A3D62); }
+        .hom-recap-table td:nth-child(4), .hom-recap-table td:last-child { font-weight: 800; color: var(--primary-dark, #0A3D62); }
+        .hom-recap-table tbody tr td.hom-recap-grand, .hom-summary-item--grand { background: rgba(34, 197, 94, 0.05); }
+        .hom-recap-table tbody tr td.hom-recap-grand, .hom-summary-item--grand .hom-summary-value--total { color: #15803d; font-weight: 700; }
+        .hom-copy-wrap { display: inline-flex; align-items: center; gap: 6px; }
+        .hom-copy-btn { display: inline-flex; padding: 3px; border: 0; border-radius: 4px; background: transparent; color: #15803d; cursor: pointer; opacity: 0.7; }
+        .hom-copy-btn:hover, .hom-copy-btn:focus-visible, .hom-copy-btn.is-copied { opacity: 1; background: rgba(34, 197, 94, 0.15); }
+        .hom-copy-btn .hom-icon-check, .hom-copy-btn.is-copied .hom-icon-copy { display: none; }
+        .hom-copy-btn.is-copied .hom-icon-check { display: block; }
         .hom-recap-table .hom-recap-name { min-width: 140px; }
         .hom-recap-name { overflow-wrap: anywhere; }
         .hom-recap-link { color: inherit; text-decoration: none; }
