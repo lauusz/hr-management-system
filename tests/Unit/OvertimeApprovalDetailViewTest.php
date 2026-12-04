@@ -104,9 +104,18 @@ it('only offers decision controls to the pending assigned supervisor', function 
 
     foreach ([renderOvertimeApprovalDetail($manager, [], role: 'MANAGER'), renderOvertimeApprovalDetail($mapping, $approved), renderOvertimeApprovalDetail($mapping, [], 'REJECTED')] as $html) {
         $xpath = overtimeDetailXPath($html);
-        expect($xpath->query('//button[@data-modal-target="overtime-approve" or @data-modal-target="overtime-reject"]')->length)->toBe(0);
+        expect($xpath->query('//button[@data-modal-target="overtime-reject"] | //form[@action="/overtime-approvals.approve"]')->length)->toBe(0);
     }
-    expect(overtimeDetailXPath(renderOvertimeApprovalDetail($mapping, []))->query('//button[@data-modal-target="overtime-approve"]')->length)->toBe(1);
+    expect(overtimeDetailXPath(renderOvertimeApprovalDetail($mapping, []))->query('//form[@action="/overtime-approvals.approve"]//button[@type="submit"]')->length)->toBe(1);
+});
+
+it('approves in one click with a csrf form and no confirmation modal or note field', function () {
+    $mapping = (object) ['supervisor_id' => 10, 'manager_id' => 20];
+    $xpath = overtimeDetailXPath(renderOvertimeApprovalDetail($mapping, []));
+
+    expect($xpath->query('//form[@method="POST" and @action="/overtime-approvals.approve"]//input[@name="_token" and @value="test-csrf"]')->length)->toBe(1)
+        ->and($xpath->query('//button[@data-modal-target="overtime-approve"]')->length)->toBe(0)
+        ->and($xpath->query('//*[@id="overtime-approve"] | //textarea[@name="approval_note"]')->length)->toBe(0);
 });
 
 it('uses the protected evidence route for image previews and document links', function () {

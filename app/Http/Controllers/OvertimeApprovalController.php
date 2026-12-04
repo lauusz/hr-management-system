@@ -37,9 +37,13 @@ class OvertimeApprovalController extends Controller
 
     public function approve(Request $request, OvertimeRequest $overtimeRequest, OvertimeApprovalService $service)
     {
-        $data = $request->validate(...OvertimeApprovalService::noteRules('approval_note', 'Keterangan persetujuan'));
+        // Keterangan Setujui SPV opsional (satu klik tanpa modal); kosong tersimpan sebagai NULL.
+        $data = $request->validate(
+            ['approval_note' => 'nullable|string|max:255'],
+            ['approval_note.max' => 'Keterangan persetujuan maksimal 255 karakter.'],
+        );
 
-        return $this->decide($overtimeRequest, $service, 'APPROVE', $data['approval_note']);
+        return $this->decide($overtimeRequest, $service, 'APPROVE', $data['approval_note'] ?? null);
     }
 
     public function reject(Request $request, OvertimeRequest $overtimeRequest, OvertimeApprovalService $service)

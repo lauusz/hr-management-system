@@ -27,6 +27,10 @@
                     \App\Models\OvertimeRequest::STATUS_REJECTED => 'apv-badge--error',
                     default => 'apv-badge--gray',
                 };
+                // Syarat sama dengan halaman detail: menunggu SPV, ditugaskan ke SPV login, dan belum ia putuskan.
+                $canApprove = $overtime->status === \App\Models\OvertimeRequest::STATUS_PENDING_SUPERVISOR
+                    && $overtime->user->overtimeApproverAssignment?->supervisor_id == auth()->id()
+                    && !$overtime->currentApprovalActions()->contains('decision_slot', 'SUPERVISOR');
             @endphp
             <article class="apv-card">
                 <div class="apv-card-top">
@@ -66,10 +70,18 @@
                         <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                         <span>{{ $overtime->created_at->translatedFormat('l, j F Y') }} · {{ $overtime->created_at->format('H:i') }}</span>
                     </div>
-                    <a href="{{ route('overtime-approvals.show', $overtime) }}" class="apv-card-action">
-                        Lihat detail
-                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                    </a>
+                    <div class="apv-card-actions">
+                        @if($canApprove)
+                            <form method="POST" action="{{ route('overtime-approvals.approve', $overtime) }}" class="apv-approve-form" data-apv-approve-form>
+                                @csrf
+                                <button type="submit" class="apv-approve-btn">Setujui</button>
+                            </form>
+                        @endif
+                        <a href="{{ route('overtime-approvals.show', $overtime) }}" class="apv-card-action">
+                            Lihat detail
+                            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                        </a>
+                    </div>
                 </div>
             </article>
         @empty
@@ -121,6 +133,10 @@
         .apv-card-meta { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: .75rem; color: var(--text-muted, #6B7280); }
         .apv-card-meta svg { flex-shrink: 0; }
         .apv-card-action { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; min-height: 44px; font-size: .8125rem; font-weight: 600; color: var(--primary, #145DA0); text-decoration: none; flex-shrink: 0; }
+        .apv-card-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+        .apv-approve-form { position: relative; z-index: 2; margin: 0; }
+        .apv-approve-btn { min-height: 44px; padding: 0 16px; border: 1px solid var(--primary, #145DA0); border-radius: 10px; background: var(--primary, #145DA0); color: #fff; font: inherit; font-size: .8125rem; font-weight: 700; cursor: pointer; }
+        .apv-approve-btn:disabled { opacity: .65; cursor: wait; }
         .apv-card-action::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
         .apv-card-action:hover { text-decoration: underline; }
         .apv-empty { text-align: center; padding: 48px 24px; background: var(--white, #fff); border-radius: 16px; border: 1px solid var(--border-light, #E5E7EB); }
@@ -189,6 +205,7 @@
                 gap: 10px;
             }
             .apv-card-meta { font-size: 11.5px; line-height: 1.35; }
+            .apv-approve-btn { min-height: 38px; padding: 0 14px; border-radius: 10px; font-size: 12.5px; }
             .apv-card-action {
                 min-height: 38px;
                 padding: 7px 12px;
@@ -210,7 +227,32 @@
         }
         @media (max-width: 360px) {
             .apv-card-footer { flex-wrap: wrap; }
-            .apv-card-action { margin-left: auto; }
+            .apv-card-actions { margin-left: auto; }
         }
     </style>
+
+    @push('scripts')
+    <script>
+        // Setujui satu klik: nonaktifkan tombol baris yang sedang diproses dan cegah klik ganda.
+        document.addEventListener('submit', function (event) {
+            const form = event.target.closest('[data-apv-approve-form]');
+            if (!form) return;
+            if (form.hasAttribute('aria-busy')) return event.preventDefault();
+            form.setAttribute('aria-busy', 'true');
+            const button = form.querySelector('button');
+            button.disabled = true;
+            button.textContent = 'Memproses...';
+        });
+        // Kembali lewat tombol Back (bfcache): pulihkan tombol.
+        window.addEventListener('pageshow', function (event) {
+            if (!event.persisted) return;
+            document.querySelectorAll('[data-apv-approve-form][aria-busy]').forEach(function (form) {
+                form.removeAttribute('aria-busy');
+                const button = form.querySelector('button');
+                button.disabled = false;
+                button.textContent = 'Setujui';
+            });
+        });
+    </script>
+    @endpush
 </x-app>

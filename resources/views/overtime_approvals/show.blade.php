@@ -154,23 +154,13 @@
     @if($canAct)
         <div class="ot-action-bar">
             <div class="ot-action-dock">
-                <button type="button" class="ot-action ot-action--approve" data-modal-target="overtime-approve" aria-haspopup="dialog" aria-controls="overtime-approve">Setujui</button>
+                <form method="POST" action="{{ route('overtime-approvals.approve', $overtimeRequest) }}" class="ot-approve-form" data-ot-approve-form>
+                    @csrf
+                    <button type="submit" class="ot-action ot-action--approve" data-ot-approve-submit>Setujui</button>
+                </form>
                 <button type="button" class="ot-action ot-action--reject" data-modal-target="overtime-reject" aria-haspopup="dialog" aria-controls="overtime-reject">Tolak</button>
             </div>
         </div>
-
-        <x-modal id="overtime-approve" title="Setujui Pengajuan Lembur?" type="form" variant="success">
-            <form method="POST" action="{{ route('overtime-approvals.approve', $overtimeRequest) }}">
-                @csrf
-                <p class="ot-modal-message">Setujui pengajuan lembur <strong>{{ $overtimeRequest->user->name }}</strong>?</p>
-                <label class="ot-modal-label" for="approval_note">Keterangan persetujuan</label>
-                <textarea class="ot-modal-textarea" id="approval_note" name="approval_note" maxlength="255" required>{{ old('approval_note') }}</textarea>
-                <div class="ot-modal-actions">
-                    <button type="button" class="modal-btn modal-btn-secondary" data-modal-close="true">Batal</button>
-                    <button type="submit" class="modal-btn modal-btn-primary">Ya, Setujui</button>
-                </div>
-            </form>
-        </x-modal>
 
         <x-modal id="overtime-reject" title="Tolak Pengajuan Lembur?" type="form" variant="danger">
             <form method="POST" action="{{ route('overtime-approvals.reject', $overtimeRequest) }}">
@@ -220,6 +210,7 @@
         .ot-detail .overtime-edit-form textarea,.ot-modal-textarea { min-height:88px; resize:vertical; } .ot-detail .overtime-edit-form p { margin:0; padding:10px; border-radius:8px; background:#fffbeb; color:#92400e; font-size:.8125rem; } .ot-detail .overtime-edit-form button { justify-self:start; min-height:42px; padding:9px 16px; border:0; border-radius:10px; background:#145DA0; color:white; font:inherit; font-size:.8125rem; font-weight:600; cursor:pointer; }
         .ot-action-bar { position:fixed; z-index:100; left:0; right:0; bottom:0; padding:10px 16px calc(10px + env(safe-area-inset-bottom)); background:rgba(245,247,250,.96); }
         .ot-action-dock { display:flex; gap:10px; max-width:1200px; margin:auto; padding:10px; border:1px solid #e5e7eb; border-radius:16px; background:#fff; box-shadow:0 4px 18px rgba(0,0,0,.1); }
+        .ot-approve-form { display:flex; flex:1; margin:0; } .ot-approve-form .ot-action { width:100%; } .ot-action:disabled { opacity:.65; cursor:wait; }
         .ot-action { flex:1; min-height:44px; padding:10px 16px; border-radius:10px; font:inherit; font-size:.875rem; font-weight:700; cursor:pointer; } .ot-action--approve { border:1px solid #145DA0; background:#145DA0; color:#fff; } .ot-action--reject { border:1px solid #ef4444; background:#fff; color:#dc2626; }
         .ot-modal-message { margin:0 0 16px; } .ot-modal-label { display:block; margin-bottom:6px; font-weight:600; } .ot-modal-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:16px; }
         .lrs-page { display:flex; flex-direction:column; gap:10px; }
@@ -269,12 +260,12 @@
         @push('scripts')
         <script>
             document.addEventListener('DOMContentLoaded', function () {
-                ['overtime-approve', 'overtime-reject'].forEach(function (id) {
+                ['overtime-reject'].forEach(function (id) {
                     const modal = document.getElementById(id);
                     const trigger = document.querySelector('[data-modal-target="' + id + '"]');
                     if (!modal || !trigger) return;
                     trigger.addEventListener('click', function () {
-                        const focusTarget = modal.querySelector(id === 'overtime-reject' ? '#rejection_note' : '#approval_note');
+                        const focusTarget = modal.querySelector('#rejection_note');
                         if (focusTarget) focusTarget.focus();
                     });
                     modal.addEventListener('click', function (event) {
@@ -284,11 +275,27 @@
                         if (event.key === 'Escape' && modal.style.display === 'flex') modal.querySelector('[data-modal-close]').click();
                     });
                 });
+                // Setujui satu klik: tampilkan status proses dan cegah klik ganda.
+                const approveForm = document.querySelector('[data-ot-approve-form]');
+                if (approveForm) {
+                    const approveButton = approveForm.querySelector('[data-ot-approve-submit]');
+                    const label = approveButton.textContent;
+                    approveForm.addEventListener('submit', function (event) {
+                        if (approveForm.hasAttribute('aria-busy')) return event.preventDefault();
+                        approveForm.setAttribute('aria-busy', 'true');
+                        approveButton.disabled = true;
+                        approveButton.textContent = 'Memproses...';
+                    });
+                    // Kembali lewat tombol Back (bfcache): pulihkan tombol.
+                    window.addEventListener('pageshow', function (event) {
+                        if (!event.persisted) return;
+                        approveForm.removeAttribute('aria-busy');
+                        approveButton.disabled = false;
+                        approveButton.textContent = label;
+                    });
+                }
                 @if($errors->has('rejection_note'))
                     document.querySelector('[data-modal-target="overtime-reject"]').click();
-                @endif
-                @if($errors->has('approval_note'))
-                    document.querySelector('[data-modal-target="overtime-approve"]').click();
                 @endif
             });
         </script>
