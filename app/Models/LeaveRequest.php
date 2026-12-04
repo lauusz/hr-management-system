@@ -106,6 +106,19 @@ class LeaveRequest extends Model
         return $this->belongsTo(User::class);
     }
 
+    /**
+     * Koreksi data (Edit / Ubah Tanggal) atas pengajuan APPROVED milik sendiri hanya untuk HRD.
+     * Pengajuan pending dan milik karyawan lain tidak terpengaruh.
+     */
+    public function canBeCorrectedBy(User $actor): bool
+    {
+        if ($this->status === self::STATUS_APPROVED && (int) $this->user_id === (int) $actor->id) {
+            return $actor->isHrManager();
+        }
+
+        return true;
+    }
+
     public function approver()
     {
         return $this->belongsTo(User::class, 'approved_by');

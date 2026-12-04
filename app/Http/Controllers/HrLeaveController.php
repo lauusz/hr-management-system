@@ -604,6 +604,10 @@ class HrLeaveController extends Controller
             return $redirect;
         }
 
+        if (! $leave->canBeCorrectedBy(Auth::user())) {
+            return redirect()->back()->with('error', 'Pengajuan APPROVED milik sendiri hanya dapat diedit oleh HRD.');
+        }
+
         $availableEvidenceSlots = max(0, LeaveRequest::MAX_EVIDENCE_FILES - $leave->evidenceFileCount());
 
         $validated = $request->validate([
@@ -996,6 +1000,10 @@ class HrLeaveController extends Controller
     {
         if (($redirect = $this->authorizeAccess()) !== null) {
             return $redirect;
+        }
+
+        if (! $leave->canBeCorrectedBy(Auth::user())) {
+            return redirect()->back()->with('error', 'Pengajuan APPROVED milik sendiri hanya dapat diedit oleh HRD.');
         }
 
         if (! $this->leaveBalanceService->isAnnualLeave($leave)

@@ -102,8 +102,8 @@
         // Action logic
         $user = auth()->user();
         $isHrStaff = $user->isHR();
-        $canHrEdit = $isHrStaff;
-        $canAdjustApprovedDate = $isHrStaff
+        $canHrEdit = $isHrStaff && $item->canBeCorrectedBy($user);
+        $canAdjustApprovedDate = $canHrEdit
             && $item->status === \App\Models\LeaveRequest::STATUS_APPROVED
             && $isTypeCuti
             && $item->start_date->isSameDay($item->end_date);
@@ -608,7 +608,7 @@
                         Akun HR STAFF ini belum diberi akses approve/reject pengajuan non-CUTI dari Manager.
                     </div>
                 @endif
-            @elseif(!$isRejectedOrBatal)
+            @elseif(!$isRejectedOrBatal && $item->canBeCorrectedBy($user))
                 {{-- Non-HR edit & batal --}}
                 <div class="apv-action-secondary">
                     <button type="button" data-modal-target="modal-edit-hr" class="apv-action-btn apv-action-btn--secondary">

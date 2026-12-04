@@ -521,11 +521,15 @@
         @php
             $canEditOwn = auth()->id() === $item->user_id
                 && in_array($item->status, [\App\Models\LeaveRequest::PENDING_SUPERVISOR, \App\Models\LeaveRequest::PENDING_HR], true);
+            // Koreksi pengajuan APPROVED milik sendiri: hanya HRD, lewat alur Edit HR.
+            $canHrdCorrectOwn = auth()->id() === $item->user_id
+                && $item->status === \App\Models\LeaveRequest::STATUS_APPROVED
+                && auth()->user()->isHrManager();
             $canCancel = Gate::allows('delete', $item)
                 && in_array($item->status, [\App\Models\LeaveRequest::PENDING_SUPERVISOR, \App\Models\LeaveRequest::PENDING_HR], true);
         @endphp
 
-        @if($canEditOwn || $canCancel)
+        @if($canEditOwn || $canCancel || $canHrdCorrectOwn)
             <div class="lrs-section lrs-cancel">
                 <div class="lrs-cancel-inner">
                     @if($canEditOwn)
@@ -534,6 +538,14 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                             </svg>
                             Edit Pengajuan
+                        </a>
+                    @endif
+                    @if($canHrdCorrectOwn)
+                        <a href="{{ route('hr.leave.show', $item) }}" class="lrs-btn-edit">
+                            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                            </svg>
+                            Edit
                         </a>
                     @endif
                     @if($canCancel)
