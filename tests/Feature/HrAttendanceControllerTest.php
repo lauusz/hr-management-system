@@ -7,11 +7,13 @@ use App\Models\Shift;
 use App\Models\ShiftDay;
 use App\Models\User;
 use Tests\Support\InstallsAttendanceEventSchema;
+use Tests\Support\InstallsAttendanceMasterMemberSchema;
 
-uses(InstallsAttendanceEventSchema::class);
+uses(InstallsAttendanceEventSchema::class, InstallsAttendanceMasterMemberSchema::class);
 
 beforeEach(function () {
     $this->installAttendanceEventSchema();
+    $this->installAttendanceMasterMemberSchema();
 });
 
 it('lists each Clock In and Clock Out as an independent event across dates', function () {
@@ -22,6 +24,8 @@ it('lists each Clock In and Clock Out as an independent event across dates', fun
     AttendanceEvent::factory()->forUser($employee)->clockOut()->create(['occurred_at' => '2026-10-11 02:00:00']);
     AttendanceEvent::factory()->forUser($employee)->create(['event_type' => AttendanceEvent::CLOCK_IN, 'occurred_at' => '2026-10-11 15:00:00']);
     AttendanceEvent::factory()->forUser($employee)->clockOut()->create(['occurred_at' => '2026-10-11 20:00:00']);
+
+    $this->addAttendanceMasterMembers($employee);
 
     $response = $this->actingAs($hrd, 'web')->get(route('hr.attendances.index', [
         'date_start' => '2026-10-10',
@@ -49,6 +53,8 @@ it('filters event history by occurred_at range and employee name without blank r
     AttendanceEvent::factory()->forUser($match)->create(['occurred_at' => '2026-10-12 08:00:00']);
     AttendanceEvent::factory()->forUser($match)->clockOut()->create(['occurred_at' => '2026-10-13 17:00:00']);
     AttendanceEvent::factory()->forUser($other)->create(['occurred_at' => '2026-10-13 08:00:00']);
+
+    $this->addAttendanceMasterMembers($match, $other);
 
     $response = $this->actingAs($hrd, 'web')->get(route('hr.attendances.index', [
         'date_start' => '2026-10-13',
@@ -80,6 +86,8 @@ it('sorts attendance events by the latest submitted input, not by attendance tim
         'updated_at' => '2026-10-15 18:00:00',
     ]);
 
+    $this->addAttendanceMasterMembers($employee);
+
     $response = $this->actingAs($hrd, 'web')->get(route('hr.attendances.index', [
         'date_start' => '2026-10-15',
         'date_end' => '2026-10-15',
@@ -96,6 +104,8 @@ it('does not expose events belonging to inactive employees', function () {
 
     AttendanceEvent::factory()->forUser($active)->create(['occurred_at' => '2026-10-13 08:00:00']);
     AttendanceEvent::factory()->forUser($inactive)->create(['occurred_at' => '2026-10-13 08:00:00']);
+
+    $this->addAttendanceMasterMembers($active, $inactive);
 
     $response = $this->actingAs($hrd, 'web')->get(route('hr.attendances.index', [
         'date_start' => '2026-10-13',
@@ -118,6 +128,8 @@ it('offers flexible attendance details without exposing the option for regular a
         'is_flexible' => false,
         'occurred_at' => '2026-10-20 09:00:00',
     ]);
+
+    $this->addAttendanceMasterMembers($employee);
 
     $this->actingAs($hrd, 'web')->get(route('hr.attendances.index', [
         'date_start' => '2026-10-20',
@@ -154,6 +166,8 @@ it('shows the event date work schedule and distinct event type chips', function 
         'event_type' => AttendanceEvent::CLOCK_IN,
         'occurred_at' => '2026-10-14 08:00:59',
     ]);
+
+    $this->addAttendanceMasterMembers($scheduledEmployee, $employeeWithoutShift, $onTimeEmployee);
 
     $response = $this->actingAs($hrd, 'web')->get(route('hr.attendances.index', [
         'date_start' => '2026-10-14',

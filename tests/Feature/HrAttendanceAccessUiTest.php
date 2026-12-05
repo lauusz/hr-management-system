@@ -10,8 +10,9 @@ use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Tests\Support\InstallsAttendanceEventSchema;
+use Tests\Support\InstallsAttendanceMasterMemberSchema;
 
-uses(InstallsAttendanceEventSchema::class);
+uses(InstallsAttendanceEventSchema::class, InstallsAttendanceMasterMemberSchema::class);
 
 beforeEach(function () {
     if (! Schema::hasTable('attendance_view_access')) {
@@ -39,19 +40,31 @@ it('limits team attendance to employees selected by HR and denies HR actions', f
     $selected = User::factory()->create(['name' => 'Karyawan Terpilih']);
     $other = User::factory()->create(['name' => 'Karyawan Tidak Terpilih']);
     $viewer->attendanceVisibleEmployees()->sync([$selected->id]);
-    $event = AttendanceEvent::factory()->forUser($selected)->create(['is_flexible' => true]);
+    $event = AttendanceEvent::factory()->forUser($selected)->create(['is_flexible' => true, 'notes' => 'Alasan fleksibel', 'hrd_note' => 'Rahasia HRD']);
     AttendanceEvent::factory()->forUser($other)->create();
 
+    // Satu tampilan dengan Master Absensi, mode baca saja: lima kolom, filter tetap ke /supervisor/attendances.
     $this->actingAs($viewer)->get(route('supervisor.attendances.index'))
         ->assertOk()
-        ->assertViewIs('supervisor.attendances.index')
+        ->assertViewIs('hr.attendances.index')
         ->assertSee('Karyawan Terpilih')
-        ->assertSee('sa-mobile-summary', false)
-        ->assertSee('attendance-session-row has-flexible-action', false)
-        ->assertSee('@media (max-width: 767px)', false)
+        ->assertSee('class="att-table att-table--readonly"', false)
+        ->assertSee('action="'.route('supervisor.attendances.index').'"', false)
+        ->assertSee('Alasan fleksibel')
+        ->assertSee('data-attendance-card data-attendance-evidence-name="Karyawan Terpilih"', false)
         ->assertDontSee('Karyawan Tidak Terpilih')
+        ->assertDontSee('Rahasia HRD')
         ->assertDontSee('Atur Akses Absensi')
-        ->assertDontSee('Pindahkan ke Clock');
+        ->assertDontSee('<th class="attendance-action-cell">', false)
+        ->assertDontSee('data-attendance-move', false)
+        ->assertDontSee('data-attendance-snapshot', false)
+        ->assertDontSee('id="moveClockSideModal"', false)
+        ->assertDontSee('id="scheduleSnapshotModal"', false);
+
+    // Pencarian nama tidak membuka karyawan di luar akses.
+    $this->actingAs($viewer)->get(route('supervisor.attendances.index', ['q' => 'Tidak Terpilih']))
+        ->assertOk()
+        ->assertDontSee('Karyawan Tidak Terpilih');
 
     $this->actingAs($viewer)->get(route('hr.attendances.index'))->assertForbidden();
     $this->actingAs($viewer)->post(route('hr.attendances.move_event_type', $event))->assertForbidden();
@@ -176,4 +189,22 @@ it('updates employee viewing access and redirects back to separated detail view'
 
     expect($viewer->attendanceVisibleEmployees()->pluck('users.id')->sort()->values()->all())
         ->toBe([$emp1->id, $emp2->id]);
+});
+
+it('keeps the correction column and modals on the HR master attendance page', function () {
+    $this->installAttendanceEventSchema();
+    $hrd = User::factory()->create(['role' => UserRole::HRD]);
+    $member = User::factory()->create(['name' => 'Karyawan HR']);
+    $this->addAttendanceMasterMembers($member);
+    AttendanceEvent::factory()->forUser($member)->create();
+
+    $this->actingAs($hrd)->get(route('hr.attendances.index'))
+        ->assertOk()
+        ->assertSee('Karyawan HR')
+        ->assertSee('action="'.route('hr.attendances.index').'"', false)
+        ->assertSee('<th class="attendance-action-cell">', false)
+        ->assertSee('id="moveClockSideModal"', false)
+        ->assertSee('Atur Akses Absensi')
+        ->assertDontSee('data-attendance-card data-attendance-evidence-name', false)
+        ->assertDontSee('class="att-table att-table--readonly"', false);
 });

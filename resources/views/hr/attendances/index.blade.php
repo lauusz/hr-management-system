@@ -15,6 +15,24 @@
     </x-slot>
 
     @php
+        // Mode baca saja untuk supervisor (/supervisor/attendances): tanpa kolom Aksi, koreksi, dan catatan HRD.
+        $readOnly = (bool) ($team ?? false);
+        $indexUrl = route($readOnly ? 'supervisor.attendances.index' : 'hr.attendances.index');
+        $evidenceOf = fn ($event) => [
+            'time' => $event->local_occurred_at->format('H:i'),
+            'date' => $event->local_occurred_at->format('d/m/y'),
+            'type' => $event->type,
+            'is_flexible' => $event->is_flexible === true,
+            // Supervisor hanya membaca alasan absensi Fleksibel; catatan HRD tidak ditampilkan.
+            'notes' => $readOnly && $event->is_flexible !== true ? '' : ($event->notes ?? ''),
+            'hrd_note' => $readOnly ? '' : ($event->hrd_note ?? ''),
+            'photo' => $event->photo && ! $event->photo_deleted_at ? asset('storage/'.$event->photo) : '',
+            'latitude' => $event->latitude ?? '',
+            'longitude' => $event->longitude ?? '',
+        ];
+        // Master Absensi HR: pasangan anggota Daftar Master Absensi + tanggal tanpa sesi (baris tampilan saja).
+        $missingMembers = $missing_members ?? collect();
+        $masterListEmpty = ! $readOnly && ($master_list_empty ?? false);
         $hasDateFilter = request()->filled('date_start') || request()->filled('date_end');
         $hasAdvancedFilter = $hasDateFilter;
         $activeFilterCount = $hasDateFilter ? 1 : 0;
@@ -30,7 +48,7 @@
 
     {{-- Unified Master Toolbar --}}
     <div class="att-toolbar">
-        <form method="GET" action="{{ route('hr.attendances.index') }}" id="attendance-filter-form">
+        <form method="GET" action="{{ $indexUrl }}" id="attendance-filter-form">
             <div class="att-toolbar-row">
                 <div class="attendance-search-input-wrap">
                     <svg class="attendance-search-icon" width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -54,7 +72,7 @@
                     <span id="attendance-filter-badge" class="attendance-filter-badge" @unless($hasAdvancedFilter) hidden @endunless>{{ $activeFilterCount }}</span>
                 </button>
 
-                <a href="{{ route('hr.attendances.index') }}" id="attendance-reset" class="attendance-btn-reset" @if(! (($q ?? null) || $hasAdvancedFilter)) hidden @endif>
+                <a href="{{ $indexUrl }}" id="attendance-reset" class="attendance-btn-reset" @if(! (($q ?? null) || $hasAdvancedFilter)) hidden @endif>
                     <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
                     </svg>
@@ -98,6 +116,9 @@
         <div class="att-results-bar">
             <span>
                 Menampilkan <strong>{{ $items->count() }}</strong> data absensi
+                @if($missingMembers->isNotEmpty())
+                    · <strong>{{ $missingMembers->count() }}</strong> baris tanpa log
+                @endif
                 @if($periodDisplay !== '')
                     · Periode <strong>{{ $periodDisplay }}</strong>
                 @endif
@@ -106,7 +127,7 @@
 
         <div class="att-table-card">
             <div class="att-table-scroll">
-                <table class="att-table">
+                <table class="att-table {{ $readOnly ? 'att-table--readonly' : '' }}">
                     <thead>
                         <tr>
                             <th class="attendance-name-column">Karyawan</th>
@@ -114,40 +135,49 @@
                             <th class="attendance-time-column">Clock In</th>
                             <th class="attendance-time-column">Clock Out</th>
                             <th class="attendance-media-column">Bukti</th>
+                            @unless($readOnly)
                             <th class="attendance-action-cell">Aksi</th>
+                            @endunless
                         </tr>
                     </thead>
 
                     <tbody>
-                        @forelse($items as $session)
+                        {{-- Satu urutan untuk sesi dan baris tanpa log (lihat HRAttendanceController: work_date terbaru dulu). --}}
+                        @forelse(($rows ?? $items->map(fn ($session) => (object) ['missing' => false, 'session' => $session])) as $row)
+                        {{-- Pasangan karyawan dalam cakupan (Daftar Master Absensi / akses Absensi Tim) + tanggal tanpa sesi: hanya tampilan, tanpa aksi koreksi. --}}
+                        @if($row->missing)
+                        <tr class="att-row att-row--missing" data-attendance-missing-member="{{ $row->user->id }}" data-attendance-missing-date="{{ $row->work_date->toDateString() }}">
+                            <td class="att-td att-td--employee attendance-name-column">
+                                <div class="user-info">
+                                    <span class="att-employee-name">{{ $row->user->name }}</span>
+                                    @if($row->user->position?->name)
+                                    <div class="att-employee-meta"><span class="user-work-schedule">{{ $row->user->position->name }}</span></div>
+                                    @endif
+                                </div>
+                            </td>
+                            <td class="att-td attendance-date-column" data-label="Tanggal"><span class="att-date">{{ $row->work_date->format('d/m/y') }}</span></td>
+                            <td class="att-td attendance-time attendance-time-column" data-label="Clock In"><span class="att-dash" data-attendance-missing-time="in">-</span></td>
+                            <td class="att-td attendance-time attendance-time-column" data-label="Clock Out"><span class="att-dash" data-attendance-missing-time="out">-</span></td>
+                            <td class="att-td attendance-media-column" data-label="Bukti"><span class="att-dash">—</span></td>
+                            @unless($readOnly)
+                            <td class="att-td att-td--action attendance-action-cell" data-label="Aksi"><span class="att-dash">—</span></td>
+                            @endunless
+                        </tr>
+                        @continue
+                        @endif
                         @php
+                            $session = $row->session;
                             $actionEvents = $session->events;
-                            $hasEvidence = $actionEvents->contains(fn ($event) => $event->is_flexible === true || $event->notes || $event->hrd_note || ($event->photo && ! $event->photo_deleted_at) || ($event->latitude !== null && $event->longitude !== null));
+                            $hasEvidence = $actionEvents->contains(fn ($event) => $event->is_flexible === true || (! $readOnly && ($event->notes || $event->hrd_note)) || ($event->photo && ! $event->photo_deleted_at) || ($event->latitude !== null && $event->longitude !== null));
                             $thumbnailEvent = $actionEvents->first(fn ($event) => $event->photo && ! $event->photo_deleted_at);
-                            $clockInEvidence = $session->clock_ins->map(fn ($event) => [
-                                'time' => $event->local_occurred_at->format('H:i'),
-                                'date' => $event->local_occurred_at->format('d/m/y'),
-                                'type' => $event->type,
-                                'is_flexible' => $event->is_flexible === true,
-                                'notes' => $event->notes ?? '',
-                                'hrd_note' => $event->hrd_note ?? '',
-                                'photo' => $event->photo && ! $event->photo_deleted_at ? asset('storage/'.$event->photo) : '',
-                                'latitude' => $event->latitude ?? '',
-                                'longitude' => $event->longitude ?? '',
-                            ])->values();
-                            $clockOutEvidence = $session->clock_outs->map(fn ($event) => [
-                                'time' => $event->local_occurred_at->format('H:i'),
-                                'date' => $event->local_occurred_at->format('d/m/y'),
-                                'type' => $event->type,
-                                'is_flexible' => $event->is_flexible === true,
-                                'notes' => $event->notes ?? '',
-                                'hrd_note' => $event->hrd_note ?? '',
-                                'photo' => $event->photo && ! $event->photo_deleted_at ? asset('storage/'.$event->photo) : '',
-                                'latitude' => $event->latitude ?? '',
-                                'longitude' => $event->longitude ?? '',
-                            ])->values();
+                            $clockInEvidence = $session->clock_ins->map($evidenceOf)->values();
+                            $clockOutEvidence = $session->clock_outs->map($evidenceOf)->values();
                         @endphp
-                        <tr class="att-row">
+                        {{-- Supervisor (mobile): ketukan di kartu membuka modal Bukti; datanya dibaca dari baris. --}}
+                        <tr class="att-row" data-attendance-session="{{ $session->user->id }}|{{ $session->work_date->toDateString() }}" @if($readOnly) data-attendance-card data-attendance-evidence-name="{{ $session->user->name }}"
+                            data-attendance-evidence-date="{{ $session->work_date->format('d/m/y') }}"
+                            data-attendance-evidence-in="{{ json_encode($clockInEvidence) }}"
+                            data-attendance-evidence-out="{{ json_encode($clockOutEvidence) }}" @endif>
                             <td class="att-td att-td--employee attendance-name-column">
                                 <div class="user-info">
                                     <span class="att-employee-name">{{ $session->user->name }}</span>
@@ -205,10 +235,12 @@
                             <td class="att-td attendance-media-column" data-label="Bukti">
                                 @if($hasEvidence)
                                 <button type="button" class="attendance-photo-trigger" data-attendance-evidence
+                                    @unless($readOnly)
                                     data-attendance-evidence-name="{{ $session->user->name }}"
                                     data-attendance-evidence-date="{{ $session->work_date->format('d/m/y') }}"
                                     data-attendance-evidence-in="{{ json_encode($clockInEvidence) }}"
                                     data-attendance-evidence-out="{{ json_encode($clockOutEvidence) }}"
+                                    @endunless
                                     aria-label="Lihat bukti kehadiran {{ $session->user->name }}">
                                     @if($thumbnailEvent?->photo)
                                     <img src="{{ asset('storage/'.$thumbnailEvent->photo) }}" alt="">
@@ -221,6 +253,7 @@
                                 @endif
                             </td>
 
+                            @unless($readOnly)
                             <td class="att-td att-td--action attendance-action-cell" data-label="Aksi">
                                 @if(auth()->user()->isHR() && $actionEvents->isNotEmpty())
                                 <details class="clock-side-move">
@@ -247,15 +280,26 @@
                                 <span class="att-dash">—</span>
                                 @endif
                             </td>
+                            @endunless
                         </tr>
                         @empty
-                        <tr class="att-row-empty">
+                        @if($masterListEmpty)
+                        <tr class="att-row-empty" data-attendance-master-empty>
                             <td colspan="6">
+                                <p class="att-empty-title">Daftar Master Absensi belum diatur</p>
+                                <p class="att-empty-desc">Pilih karyawan di <a href="{{ route('hr.schedules.index') }}">Master Jadwal Karyawan</a>, lalu klik <strong>Simpan Daftar Master Absensi</strong>.</p>
+                            </td>
+                        </tr>
+                        @else
+                        <tr class="att-row-empty">
+                            <td colspan="{{ $readOnly ? 5 : 6 }}">
                                 <p class="att-empty-title">Tidak ada data absensi</p>
                                 <p class="att-empty-desc">Belum ada event absensi pada periode atau pencarian yang dipilih.</p>
                             </td>
                         </tr>
+                        @endif
                         @endforelse
+
                     </tbody>
                 </table>
             </div>
@@ -277,6 +321,7 @@
         </div>
     </x-modal>
 
+    @unless($readOnly)
     <x-modal id="moveClockSideModal" title="Pindahkan Bukti Absensi?" type="form" variant="warning">
         <p style="margin:0; color:#64748b;"><span id="moveClockSideSource" style="font-weight:700; color:#1e293b;"></span> milik <span id="moveClockSideUserName" style="font-weight:700; color:#1e293b;"></span> akan dipindahkan ke <span id="moveClockSideDestination" style="font-weight:700; color:#1e293b;"></span>. Waktu pencatatan tidak berubah.</p>
         <form id="moveClockSideForm" method="POST" style="display:flex; justify-content:flex-end; gap:10px; margin-top:20px;">
@@ -330,6 +375,7 @@
             </div>
         </form>
     </x-modal>
+    @endunless
 
     @push('styles')
     <link rel="stylesheet" href="{{ asset('vendor/flatpickr/4.6.13/flatpickr.min.css') }}">
@@ -427,6 +473,9 @@
         .att-results-bar strong { color: var(--text-secondary); font-weight: 700; }
 
         /* ========== TABLE (mobile-first: kartu ringkas) ========== */
+        /* Ikat posisi label aksesibilitas ke area hasil agar dokumen tidak ikut bergulir. */
+        [data-attendance-results] { position: relative; }
+        .att-row--missing .att-employee-name { color: #475569; }
         .att-table-card { background: transparent; }
         .att-table { width: 100%; border-collapse: collapse; }
         .att-table thead { display: none; }
@@ -552,7 +601,13 @@
             .attendance-filter-grid { grid-template-columns: minmax(0, 320px) auto; align-items: end; }
             .attendance-btn-apply { width: auto; }
             .att-row { grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: start; }
+            .att-table--readonly .att-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
             .att-td--employee { grid-column: 1 / -1; }
+        }
+
+        /* Supervisor, di bawah 1024px (kartu): seluruh kartu dapat diketuk. */
+        @media (max-width: 1023px) {
+            .att-table--readonly .att-row { cursor: pointer; }
         }
 
         /* ========== DESKTOP (1024px+): tabel master padat & jelas ========== */
@@ -618,7 +673,9 @@
                 sync: ['#attendance-reset', '#attendance-filter-badge'],
                 onUpdate() {
                     initializeAttendanceEvidenceButtons();
+                    @unless($readOnly)
                     initializeAttendanceMoveButtons();
+                    @endunless
                     const panel = document.getElementById('attendance-filter-panel');
                     const btn = document.querySelector('.attendance-btn-toggle-filter');
                     const isOpen = panel.style.display !== 'none';
@@ -647,6 +704,7 @@
             }
         }
 
+        @unless($readOnly)
         function closeOtherAttendanceActionMenus(currentMenu = null) {
             document.querySelectorAll('details.clock-side-move[open]').forEach(function(menu) {
                 if (menu !== currentMenu) menu.removeAttribute('open');
@@ -867,29 +925,45 @@
                 });
             });
         }
+        @endunless
+
+        function openAttendanceEvidence(source) {
+            document.getElementById('attendance-evidence-name').textContent = source.dataset.attendanceEvidenceName;
+            document.getElementById('attendance-evidence-date').textContent = source.dataset.attendanceEvidenceDate;
+
+            ['in', 'out'].forEach(function(side) {
+                const key = `attendanceEvidence${side === 'in' ? 'In' : 'Out'}`;
+                renderAttendanceEvidenceEntries(side, JSON.parse(source.dataset[key] || '[]'));
+            });
+
+            @unless($readOnly)
+            closeOtherAttendanceActionMenus();
+            @endunless
+            document.getElementById('attendance-evidence-modal').style.display = 'flex';
+            document.body.style.overflow = 'hidden';
+        }
 
         function initializeAttendanceEvidenceButtons() {
-            const modal = document.getElementById('attendance-evidence-modal');
-
             document.querySelectorAll('[data-attendance-evidence]').forEach(function(button) {
                 if (button.dataset.attendanceEvidenceInitialized) return;
 
                 button.dataset.attendanceEvidenceInitialized = 'true';
                 button.addEventListener('click', function() {
-                    document.getElementById('attendance-evidence-name').textContent = this.dataset.attendanceEvidenceName;
-                    document.getElementById('attendance-evidence-date').textContent = this.dataset.attendanceEvidenceDate;
-
-                    ['in', 'out'].forEach(function(side) {
-                        const key = `attendanceEvidence${side === 'in' ? 'In' : 'Out'}`;
-                        renderAttendanceEvidenceEntries(side, JSON.parse(this.dataset[key] || '[]'));
-                    }, this);
-
-                    closeOtherAttendanceActionMenus();
-                    modal.style.display = 'flex';
-                    document.body.style.overflow = 'hidden';
+                    openAttendanceEvidence(this.closest('[data-attendance-card]') ?? this);
                 });
             });
         }
+
+        @if($readOnly)
+        // Mobile: ketukan di mana saja pada kartu membuka modal Bukti. Delegasi di document agar tetap
+        // berfungsi setelah daftar dimuat ulang; tombol/tautan di dalam kartu menangani kliknya sendiri.
+        document.addEventListener('click', function(event) {
+            const card = event.target.closest('[data-attendance-card]');
+            if (!card || event.target.closest('a, button, summary') || !window.matchMedia('(max-width: 1023px)').matches) return;
+
+            openAttendanceEvidence(card);
+        });
+        @endif
 
         function renderAttendanceEvidenceEntries(side, entries) {
             const list = document.getElementById(`attendance-evidence-${side}-list`);
@@ -930,6 +1004,13 @@
                     image.className = 'attendance-evidence-photo';
                     image.src = entry.photo;
                     image.alt = 'Foto kehadiran';
+                    // Foto gagal dimuat: modal tetap menampilkan detail lain.
+                    image.addEventListener('error', function() {
+                        const missing = document.createElement('p');
+                        missing.className = 'attendance-evidence-empty';
+                        missing.textContent = 'Foto tidak tersedia.';
+                        button.replaceWith(missing);
+                    });
                     button.append(image);
                     const hint = document.createElement('span');
                     hint.className = 'attendance-evidence-photo-hint';
@@ -1023,6 +1104,7 @@
             }
 
             initializeAttendanceEvidenceButtons();
+            @unless($readOnly)
             initializeAttendanceMoveButtons();
 
             document.getElementById('scheduleSnapshotForm')?.addEventListener('submit', async function(event) {
@@ -1088,6 +1170,7 @@
                     submitButton.disabled = false;
                 }
             });
+            @endunless
         });
     </script>
 

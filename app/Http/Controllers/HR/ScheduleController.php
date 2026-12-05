@@ -4,6 +4,7 @@ namespace App\Http\Controllers\HR;
 
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceLocation;
+use App\Models\AttendanceMasterMember;
 use App\Models\EmployeeShift;
 use App\Models\Position;
 use App\Models\Shift;
@@ -26,6 +27,17 @@ class ScheduleController extends Controller
 
         if (! in_array($locationModeFilter, ['selected', 'all', 'flexible'], true)) {
             $locationModeFilter = null;
+        }
+
+        // Daftar Master Absensi tersimpan (PRD-014 v2.0); filter hanya membantu HR menemukan karyawan.
+        $attendanceMasterReady = AttendanceMasterMember::tableReady();
+        // Hanya anggota aktif: sama dengan yang tampil di tabel dan yang lolos validasi saat disimpan ulang.
+        $attendanceMasterIds = $attendanceMasterReady
+            ? User::active()->whereIn('id', AttendanceMasterMember::query()->select('user_id'))->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all()
+            : [];
+        $masterFilter = $request->get('master');
+        if (! $attendanceMasterReady || ! in_array($masterFilter, ['in', 'out'], true)) {
+            $masterFilter = null;
         }
 
         $query = User::active()
@@ -82,6 +94,12 @@ class ScheduleController extends Controller
                 ->where(fn ($query) => $query->whereNull('employee_shifts.is_flexible')->orWhere('employee_shifts.is_flexible', false));
         }
 
+        if ($masterFilter === 'in') {
+            $query->whereIn('users.id', AttendanceMasterMember::query()->select('user_id'));
+        } elseif ($masterFilter === 'out') {
+            $query->whereNotIn('users.id', AttendanceMasterMember::query()->select('user_id'));
+        }
+
         $items = $query->get();
 
         if ($this->hasLocationAssignmentsTable()) {
@@ -122,6 +140,9 @@ class ScheduleController extends Controller
             'shiftOptions' => $shiftOptions,
             'locationMode' => $locationModeFilter,
             'locationOptions' => $locationOptions,
+            'masterFilter' => $masterFilter,
+            'attendanceMasterReady' => $attendanceMasterReady,
+            'attendanceMasterIds' => $attendanceMasterIds,
         ]);
     }
 

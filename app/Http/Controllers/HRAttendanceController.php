@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\AttendanceEvent;
+use App\Models\AttendanceMasterMember;
+use App\Models\User;
 use App\Models\WorkSchedule;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -40,17 +42,28 @@ class HRAttendanceController extends Controller
         }
 
         $q = trim((string) $request->query('q'));
-        $events = AttendanceEvent::query()
+        // Cakupan karyawan (dibatasi server sebelum baris dibentuk; berlaku juga untuk pencarian dan AJAX):
+        // - Master Absensi HR: user aktif di Daftar Master Absensi tersimpan (PRD-014 v2.0).
+        // - Absensi Tim: user aktif yang diizinkan untuk viewer di attendance_view_access (Atur Akses Absensi);
+        //   tidak dipengaruhi Daftar Master Absensi (PRD-014 v2.5).
+        $masterIds = $team ? [] : AttendanceMasterMember::userIds();
+        $members = User::query()
+            ->active()
+            ->when(
+                $team,
+                fn ($userQuery) => $userQuery->whereIn('id', $viewer->attendanceVisibleEmployees()->select('users.id')),
+                fn ($userQuery) => $userQuery->whereIn('id', $masterIds),
+            )
+            ->when($q !== '', fn ($userQuery) => $userQuery->whereNormalizedNameContains($q))
+            ->with('position')
+            ->orderBy('name')
+            ->get();
+        $memberIds = $members->modelKeys();
+
+        $events = $memberIds === [] ? collect() : AttendanceEvent::query()
             ->with(['attendanceShift', 'user.employeeShift.shift.days', 'user.employeeShift.location', 'user.employeeShift.locations'])
             ->whereBetween('occurred_at', [$rangeStart->copy()->subDay(), $rangeEnd->copy()->addDay()])
-            ->when($team, fn ($query) => $query->whereIn('user_id', $viewer->attendanceVisibleEmployees()->select('users.id')))
-            ->whereHas('user', function ($userQuery) use ($q) {
-                $userQuery->active();
-
-                if ($q !== '') {
-                    $userQuery->whereNormalizedNameContains($q);
-                }
-            })
+            ->whereIn('user_id', $memberIds)
             ->orderBy('user_id')
             ->orderBy('occurred_at')
             ->orderBy('id')
@@ -61,8 +74,43 @@ class HRAttendanceController extends Controller
             ->sortByDesc('latest_occurred_at')
             ->values();
 
-        return view($team ? 'supervisor.attendances.index' : 'hr.attendances.index', [
+        // Baris tampilan saja untuk setiap pasangan (karyawan dalam cakupan, tanggal dalam rentang) tanpa sesi:
+        // dicocokkan per user_id + work_date sesi, tanpa query per pasangan, tanpa record atau status alpa.
+        $present = $items
+            ->map(fn (object $session) => $session->user?->id.'|'.$session->work_date->toDateString())
+            ->flip();
+        $missingMembers = collect();
+        // Per tanggal: nama karyawan (cakupan sudah terurut nama).
+        for ($date = $rangeEnd->copy()->startOfDay(); $date->gte($rangeStart->copy()->startOfDay()); $date->subDay()) {
+            foreach ($members as $member) {
+                if (! $present->has($member->id.'|'.$date->toDateString())) {
+                    $missingMembers->push((object) ['user' => $member, 'work_date' => $date->copy()]);
+                }
+            }
+        }
+
+        // Satu urutan baris (HR dan Tim): work_date (nilai tanggal kerja, bukan teks tampilan) terbaru dulu; dalam tanggal
+        // yang sama sesi lebih dulu dengan urutan relatif existing (input terbaru), lalu baris tanpa log urut nama.
+        $rows = $items->values()
+            ->map(fn (object $session, int $index) => (object) [
+                'missing' => false, 'session' => $session, 'user' => $session->user, 'work_date' => $session->work_date, 'order' => $index,
+            ])
+            ->concat($missingMembers->values()->map(fn (object $missing, int $index) => (object) [
+                'missing' => true, 'session' => null, 'user' => $missing->user, 'work_date' => $missing->work_date, 'order' => $index,
+            ]))
+            ->sortBy([
+                fn (object $a, object $b) => strcmp($b->work_date->toDateString(), $a->work_date->toDateString()),
+                fn (object $a, object $b) => [$a->missing, $a->order] <=> [$b->missing, $b->order],
+            ])
+            ->values();
+
+        // Satu tampilan untuk Master Absensi dan Absensi Tim; $team = mode baca saja untuk supervisor.
+        return view('hr.attendances.index', [
+            'team' => $team,
+            'rows' => $rows,
             'items' => $items,
+            'missing_members' => $missingMembers,
+            'master_list_empty' => ! $team && $masterIds === [],
             'date_start' => $rangeStart->toDateString(),
             'date_end' => $rangeEnd->toDateString(),
             'q' => $q,

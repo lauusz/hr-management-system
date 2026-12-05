@@ -6,8 +6,17 @@
     </div>
     @endif
 
+    @if($errors->attendanceMaster->any())
+    <div class="alert-error" role="alert">
+        {{ $errors->attendanceMaster->first() }}
+    </div>
+    @endif
+
     @php
-        $activeScheduleFilterCount = collect([$pt ?? null, $positionId ?? null, $shiftId ?? null, $locationMode ?? null])
+        $attendanceMasterIds = $attendanceMasterIds ?? [];
+        $attendanceMasterReady = (bool) ($attendanceMasterReady ?? false);
+        $attendanceMasterIdStrings = array_map('strval', $attendanceMasterIds);
+        $activeScheduleFilterCount = collect([$pt ?? null, $positionId ?? null, $shiftId ?? null, $locationMode ?? null, $masterFilter ?? null])
             ->filter(fn ($value) => $value !== null && $value !== '')
             ->count();
         $hasActiveScheduleFilters = $activeScheduleFilterCount > 0;
@@ -21,19 +30,16 @@
                     <input type="search" name="q" value="{{ $search ?? '' }}" placeholder="Cari nama karyawan..." autocomplete="off" class="schedule-search-input" aria-label="Cari karyawan" data-schedule-live-search>
                 </div>
 
-                @if(($search ?? null) || $hasActiveScheduleFilters)
-                <a href="{{ route('hr.schedules.index') }}" class="schedule-btn-reset">
+                {{-- Reset lewat AJAX mengosongkan kriteria tanpa mengosongkan pilihan karyawan (PRD-018). --}}
+                <a href="{{ route('hr.schedules.index') }}" class="schedule-btn-reset" data-schedule-filter-reset @unless(($search ?? null) || $hasActiveScheduleFilters) hidden @endunless>
                     <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                     Reset
                 </a>
-                @endif
 
                 <button type="button" id="schedule-filter-toggle" class="schedule-btn-toggle-filter {{ $hasActiveScheduleFilters ? 'active' : '' }}" aria-controls="schedule-filter-panel" aria-expanded="{{ $hasActiveScheduleFilters ? 'true' : 'false' }}">
                     <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
                     Filter
-                    @if($hasActiveScheduleFilters)
-                    <span class="schedule-filter-badge">{{ $activeScheduleFilterCount }}</span>
-                    @endif
+                    <span class="schedule-filter-badge" data-schedule-filter-badge @unless($hasActiveScheduleFilters) hidden @endunless>{{ $activeScheduleFilterCount }}</span>
                 </button>
             </div>
 
@@ -92,6 +98,20 @@
                         </div>
                     </div>
 
+                    @if($attendanceMasterReady)
+                    <div class="schedule-filter-group">
+                        <label class="schedule-filter-label" for="schedule_master">Master Absensi</label>
+                        <div class="schedule-select-wrap">
+                            <select name="master" id="schedule_master" class="schedule-select">
+                                <option value="">Semua Karyawan</option>
+                                <option value="in" @selected(($masterFilter ?? '') === 'in')>Dalam Daftar Master Absensi</option>
+                                <option value="out" @selected(($masterFilter ?? '') === 'out')>Di Luar Daftar Master Absensi</option>
+                            </select>
+                            <svg class="schedule-select-arrow" width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                        </div>
+                    </div>
+                    @endif
+
                     <div class="schedule-filter-actions">
                         <button type="submit" class="schedule-btn-apply">Terapkan Filter</button>
                     </div>
@@ -99,6 +119,8 @@
             </div>
         </form>
     </div>
+
+    <p class="schedule-load-error" role="alert" data-schedule-load-error hidden>Hasil daftar gagal dimuat. Pilihan karyawan tetap tersimpan; silakan coba lagi.</p>
 
     @php
         $selectedUserIds = old('user_ids', []);
@@ -110,9 +132,30 @@
     <div class="card">
         <div class="bulk-actions">
             <span id="selected-users-label" class="text-muted">0 karyawan dipilih</span>
-            <button type="button" id="open-bulk-schedule-modal" class="btn-primary" data-modal-target="bulk-schedule-modal" disabled>
-                Atur Jadwal Terpilih
-            </button>
+            <div class="bulk-actions-buttons">
+                @if($attendanceMasterReady)
+                <button type="button" class="btn-outline" data-attendance-master-load>
+                    Lihat &amp; Edit Daftar Master Absensi ({{ count($attendanceMasterIds) }})
+                </button>
+                <button type="button" class="btn-outline" data-attendance-master-show-selected hidden>
+                    Tampilkan Anggota Terpilih
+                </button>
+                <button type="button" class="btn-outline" data-attendance-master-cancel hidden>
+                    Batal Edit Daftar
+                </button>
+                <button type="button" class="btn-master" data-attendance-master-save>
+                    Simpan Daftar Master Absensi
+                </button>
+                @else
+                <span class="text-muted">Daftar Master Absensi belum aktif: tabel database belum tersedia.</span>
+                @endif
+                <button type="button" id="open-bulk-schedule-modal" class="btn-primary" data-modal-target="bulk-schedule-modal" disabled>
+                    Atur Jadwal Terpilih
+                </button>
+            </div>
+        </div>
+        <div class="attendance-master-banner" data-attendance-master-banner role="status" hidden>
+            <strong>Mode edit Daftar Master Absensi.</strong>
         </div>
         <div class="table-wrapper">
             <table class="custom-table">
@@ -143,6 +186,9 @@
                             <div class="user-info">
                                 <span class="fw-bold">{{ $item->name }}</span>
                                 <span class="text-muted">{{ $item->position_name ?? '-' }}</span>
+                                @if(in_array((int) $item->id, $attendanceMasterIds, true))
+                                <span class="badge-master" title="Tersimpan di Daftar Master Absensi">Master Absensi</span>
+                                @endif
                             </div>
                         </td>
 
@@ -198,6 +244,12 @@
                         </td>
                     </tr>
                     @endforelse
+                    {{-- Tampilan anggota terpilih (mode edit) tanpa satu pun pilihan. --}}
+                    <tr data-attendance-master-empty hidden>
+                        <td colspan="6" class="empty-state">
+                            Belum ada karyawan terpilih. Cari nama atau gunakan filter untuk menambah karyawan.
+                        </td>
+                    </tr>
                 </tbody>
             </table>
         </div>
@@ -226,6 +278,18 @@
         @endif
     @endforeach
     </div>
+
+    @if($attendanceMasterReady)
+    {{-- Form terpisah dari Atur Jadwal Terpilih: hanya mengganti keanggotaan Master Absensi. --}}
+    <form id="attendance-master-form" action="{{ route('hr.attendance-master.update') }}" method="POST" hidden>
+        @csrf
+        {{-- add = tambah dari daftar biasa; edit = terapkan perubahan mode Lihat & Edit terhadap base_ids. --}}
+        <input type="hidden" name="mode" value="add" data-attendance-master-mode>
+        <input type="hidden" name="clear" value="0" data-attendance-master-clear>
+        <div data-attendance-master-ids></div>
+        <div data-attendance-master-base></div>
+    </form>
+    @endif
 
     <x-modal id="bulk-schedule-modal" title="Atur Jadwal Terpilih" type="form">
         <form action="{{ route('hr.schedules.store') }}" method="POST" class="bulk-schedule-form">
@@ -324,6 +388,8 @@
             overflow: hidden;
             padding: 0;
         }
+        .schedule-btn-reset[hidden], .schedule-filter-badge[hidden] { display: none; }
+        .schedule-load-error { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: #fef2f2; color: #b91c1c; font-size: 13px; }
         [data-schedule-results].is-loading { opacity: 0.55; pointer-events: none; }
 
         .bulk-actions {
@@ -464,6 +530,50 @@
             white-space: nowrap;
         }
         .btn-primary:hover { background: #163a75; }
+        .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .bulk-actions-buttons { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+        .btn-outline {
+            padding: 9px 14px;
+            background: #fff;
+            color: #1e4a8d;
+            border: 1px solid #bfd0ea;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .btn-outline:hover { background: #f1f5fb; }
+        .btn-master {
+            padding: 9px 14px;
+            background: #0f766e;
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .btn-master:hover { background: #0b5f58; }
+        .attendance-master-banner {
+            padding: 10px 20px;
+            background: #f0fdfa;
+            border-bottom: 1px solid #99f6e4;
+            color: #134e4a;
+            font-size: 12.5px;
+        }
+        tr[hidden] { display: none; }
+        .badge-master {
+            display: inline-block;
+            width: fit-content;
+            margin-top: 2px;
+            padding: 1px 7px;
+            border-radius: 999px;
+            background: #ccfbf1;
+            color: #115e59;
+            font-size: 10px;
+            font-weight: 600;
+        }
 
         .btn-reset {
             padding: 9px 16px;
@@ -585,7 +695,8 @@
         }
 
         @media(max-width: 768px) {
-            .btn-primary, .btn-reset { flex: 1; text-align: center; }
+            .btn-primary, .btn-reset, .btn-outline, .btn-master { flex: 1; text-align: center; }
+            .bulk-actions-buttons { justify-content: stretch; }
             .bulk-actions { align-items: stretch; flex-direction: column; }
             .modal-form-actions { flex-direction: column-reverse; }
         }
@@ -594,7 +705,6 @@
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const selectedIds = document.getElementById('selected-user-ids');
-            const selectedLabel = document.getElementById('selected-users-label');
             const selectedModalLabel = document.getElementById('selected-users-modal-label');
             const locationModes = Array.from(document.querySelectorAll('input[name="location_mode"]'));
             const locationOptionsContainer = document.getElementById('bulk-location-options');
@@ -605,11 +715,22 @@
             const filterForm = document.querySelector('.schedule-filter-form');
             const searchInput = filterForm?.querySelector('[data-schedule-live-search]');
             const results = document.querySelector('[data-schedule-results]');
+            const loadError = document.querySelector('[data-schedule-load-error]');
             const selectedUserIds = new Set(
                 Array.from(document.querySelectorAll('.user-schedule-checkbox:checked'), (checkbox) => checkbox.value)
             );
             let searchTimer;
             let searchRequest;
+            // Daftar Master Absensi tersimpan (bersama seluruh HR). Mode edit memakai checkbox yang sama,
+            // tetapi pilihan jadwal massal disimpan terpisah dan dipulihkan saat mode edit dibatalkan.
+            const savedMasterIds = @json($attendanceMasterIdStrings);
+            const masterForm = document.getElementById('attendance-master-form');
+            let scheduleSelectionBeforeMasterEdit = null;
+            const isEditingMaster = () => scheduleSelectionBeforeMasterEdit !== null;
+            // Tampilan mode edit: 'selected' = hanya pilihan aktif (belum disimpan), 'candidates' = hasil pencarian/filter.
+            let masterView = 'selected';
+            const showsOnlySelected = () => isEditingMaster() && masterView === 'selected';
+            const isRowVisible = (checkbox) => !checkbox.closest('tr')?.hidden;
 
             filterToggle?.addEventListener('click', function () {
                 const willOpen = filterPanel.hidden;
@@ -623,12 +744,20 @@
                 const userCheckboxes = Array.from(document.querySelectorAll('.user-schedule-checkbox'));
                 const selectAll = document.getElementById('select-all-users');
                 const openModalButton = document.getElementById('open-bulk-schedule-modal');
+                // Penghitung berada di dalam [data-schedule-results] yang diganti AJAX: ambil elemen yang sedang terpasang.
+                const selectedLabel = document.getElementById('selected-users-label');
 
                 userCheckboxes.forEach((checkbox) => {
                     checkbox.checked = selectedUserIds.has(checkbox.value);
+                    // Tampilan anggota terpilih memakai pilihan aktif, bukan daftar tersimpan (filter master=in).
+                    const row = checkbox.closest('tr');
+                    if (row) row.hidden = showsOnlySelected() && !checkbox.checked;
                 });
+                const visibleCheckboxes = userCheckboxes.filter(isRowVisible);
 
-                selectedIds.replaceChildren(...Array.from(selectedUserIds).map((userId) => {
+                // Mode edit Daftar Master Absensi: pilihan tidak menjadi target Atur Jadwal Terpilih.
+                const scheduleTargets = isEditingMaster() ? [] : Array.from(selectedUserIds);
+                selectedIds.replaceChildren(...scheduleTargets.map((userId) => {
                     const input = document.createElement('input');
                     input.type = 'hidden';
                     input.name = 'user_ids[]';
@@ -636,20 +765,25 @@
                     return input;
                 }));
 
-                selectedLabel.textContent = `${selectedUserIds.size} karyawan dipilih`;
-                selectedModalLabel.textContent = selectedUserIds.size;
-                if (openModalButton) openModalButton.disabled = selectedUserIds.size === 0;
+                if (selectedLabel) selectedLabel.textContent = `${selectedUserIds.size} karyawan dipilih`;
+                selectedModalLabel.textContent = scheduleTargets.length;
+                if (openModalButton) openModalButton.disabled = isEditingMaster() || selectedUserIds.size === 0;
+                document.querySelectorAll('[data-attendance-master-load]').forEach((button) => { button.hidden = isEditingMaster(); });
+                document.querySelectorAll('[data-attendance-master-cancel]').forEach((button) => { button.hidden = !isEditingMaster(); });
+                document.querySelectorAll('[data-attendance-master-banner]').forEach((banner) => { banner.hidden = !isEditingMaster(); });
+                document.querySelectorAll('[data-attendance-master-show-selected]').forEach((button) => { button.hidden = !isEditingMaster() || showsOnlySelected(); });
+                document.querySelectorAll('[data-attendance-master-empty]').forEach((row) => { row.hidden = !showsOnlySelected() || visibleCheckboxes.length > 0; });
 
                 if (selectAll) {
-                    const selectedVisible = userCheckboxes.filter((checkbox) => selectedUserIds.has(checkbox.value));
-                    selectAll.checked = selectedVisible.length > 0 && selectedVisible.length === userCheckboxes.length;
-                    selectAll.indeterminate = selectedVisible.length > 0 && selectedVisible.length < userCheckboxes.length;
+                    const selectedVisible = visibleCheckboxes.filter((checkbox) => selectedUserIds.has(checkbox.value));
+                    selectAll.checked = selectedVisible.length > 0 && selectedVisible.length === visibleCheckboxes.length;
+                    selectAll.indeterminate = selectedVisible.length > 0 && selectedVisible.length < visibleCheckboxes.length;
                 }
             }
 
             document.addEventListener('change', function (event) {
                 if (event.target.id === 'select-all-users') {
-                    document.querySelectorAll('.user-schedule-checkbox').forEach((checkbox) => {
+                    Array.from(document.querySelectorAll('.user-schedule-checkbox')).filter(isRowVisible).forEach((checkbox) => {
                         checkbox.checked = event.target.checked;
                         if (checkbox.checked) {
                             selectedUserIds.add(checkbox.value);
@@ -668,6 +802,56 @@
                     }
                     syncSelection();
                 }
+            });
+
+            document.addEventListener('click', function (event) {
+                if (event.target.closest('[data-attendance-master-load]')) {
+                    scheduleSelectionBeforeMasterEdit = new Set(selectedUserIds);
+                    selectedUserIds.clear();
+                    savedMasterIds.forEach((userId) => selectedUserIds.add(userId));
+                    showSelectedMembers();
+                    return;
+                }
+
+                if (event.target.closest('[data-attendance-master-show-selected]')) {
+                    showSelectedMembers();
+                    return;
+                }
+
+                if (event.target.closest('[data-attendance-master-cancel]')) {
+                    // Buang perubahan sementara, kembali ke daftar utama, dan pulihkan pilihan jadwal massal.
+                    selectedUserIds.clear();
+                    scheduleSelectionBeforeMasterEdit.forEach((userId) => selectedUserIds.add(userId));
+                    scheduleSelectionBeforeMasterEdit = null;
+                    masterView = 'selected';
+                    syncSelection();
+                    loadScheduleResults();
+                    return;
+                }
+
+                if (!event.target.closest('[data-attendance-master-save]') || !masterForm) return;
+
+                // Seluruh pilihan aktif, termasuk karyawan dari hasil pencarian sebelumnya yang sedang tidak tampil.
+                const ids = Array.from(selectedUserIds);
+                const editing = isEditingMaster();
+                // Daftar biasa: server menambahkan pilihan ke daftar tersimpan (pilihan kosong ditolak server, daftar tidak berubah).
+                // Mode edit: pilihan kosong hanya lewat jalur pengosongan eksplisit (clear=1) setelah konfirmasi.
+                if (editing && ids.length === 0 && !window.confirm('Kosongkan Daftar Master Absensi? Master Absensi tidak akan menampilkan karyawan sampai daftar disimpan kembali.')) return;
+
+                const hiddenInputs = (name, values) => values.map((userId) => {
+                    const input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = name;
+                    input.value = userId;
+                    return input;
+                });
+                masterForm.querySelector('[data-attendance-master-mode]').value = editing ? 'edit' : 'add';
+                masterForm.querySelector('[data-attendance-master-clear]').value = editing && ids.length === 0 ? '1' : '0';
+                masterForm.querySelector('[data-attendance-master-ids]').replaceChildren(...hiddenInputs('member_ids[]', ids));
+                // Mode edit: anggota saat edit dibuka, agar server hanya mengeluarkan yang sengaja dilepas.
+                masterForm.querySelector('[data-attendance-master-base]').replaceChildren(...hiddenInputs('base_ids[]', editing ? savedMasterIds : []));
+                event.target.closest('[data-attendance-master-save]').disabled = true;
+                masterForm.submit();
             });
 
             results?.addEventListener('change', async function (event) {
@@ -741,13 +925,36 @@
                 }
             });
 
-            async function loadScheduleResults() {
+            // Tampilan anggota terpilih: muat seluruh karyawan tanpa pencarian/filter sebelumnya, lalu sembunyikan yang tidak dipilih.
+            // Reset dan badge filter berada di luar hasil AJAX: perbarui sesuai kriteria yang sedang diterapkan.
+            function syncFilterState() {
+                const activeFilters = Array.from(filterForm?.querySelectorAll('select') ?? []).filter((select) => select.value !== '').length;
+                const hasCriteria = activeFilters > 0 || (searchInput?.value ?? '').trim() !== '';
+                const resetLink = document.querySelector('[data-schedule-filter-reset]');
+                const badge = document.querySelector('[data-schedule-filter-badge]');
+                if (resetLink) resetLink.hidden = !hasCriteria;
+                if (badge) {
+                    badge.hidden = activeFilters === 0;
+                    badge.textContent = activeFilters;
+                }
+                filterToggle?.classList.toggle('active', activeFilters > 0 || !filterPanel.hidden);
+            }
+
+            function showSelectedMembers() {
+                masterView = 'selected';
+                if (searchInput) searchInput.value = '';
+                filterForm?.querySelectorAll('select').forEach((select) => { select.value = ''; });
+                syncSelection();
+                loadScheduleResults({ unfiltered: true });
+            }
+
+            async function loadScheduleResults({ unfiltered = false } = {}) {
                 if (!filterForm || !results) return;
 
                 const url = new URL(filterForm.action, window.location.origin);
                 const params = new URLSearchParams(new FormData(filterForm));
                 params.delete('page');
-                url.search = params.toString();
+                url.search = unfiltered ? '' : params.toString();
 
                 searchRequest?.abort();
                 const currentRequest = new AbortController();
@@ -762,15 +969,23 @@
                     });
                     if (!response.ok) throw new Error('Pencarian jadwal gagal');
 
-                    const documentResult = new DOMParser().parseFromString(await response.text(), 'text/html');
+                    const html = await response.text();
+                    // Pindah cepat antara pencarian dan filter: respons lama tidak boleh menimpa hasil terbaru.
+                    if (searchRequest !== currentRequest) return;
+                    const documentResult = new DOMParser().parseFromString(html, 'text/html');
                     const nextResults = documentResult.querySelector('[data-schedule-results]');
                     if (!nextResults) throw new Error('Hasil pencarian jadwal tidak lengkap');
 
                     results.innerHTML = nextResults.innerHTML;
                     window.history.replaceState(null, '', url);
+                    if (loadError) loadError.hidden = true;
                     syncSelection();
+                    syncFilterState();
                 } catch (error) {
-                    if (error.name !== 'AbortError') console.error(error);
+                    if (error.name === 'AbortError' || searchRequest !== currentRequest) return;
+                    // Hasil lama tetap tampil; selectedUserIds tidak disentuh sehingga pilihan tidak hilang.
+                    console.error(error);
+                    if (loadError) loadError.hidden = false;
                 } finally {
                     if (searchRequest === currentRequest) {
                         results.classList.remove('is-loading');
@@ -780,8 +995,35 @@
             }
 
             searchInput?.addEventListener('input', function () {
+                // Mode edit: mencari berarti membuka pencarian kandidat; pilihan aktif tetap dipertahankan.
+                if (isEditingMaster()) {
+                    masterView = 'candidates';
+                    syncSelection();
+                }
                 clearTimeout(searchTimer);
-                searchTimer = setTimeout(loadScheduleResults, 350);
+                searchTimer = setTimeout(() => loadScheduleResults(), 350);
+            });
+
+            // Terapkan Filter / Enter: hasil diperbarui lewat AJAX (tampilan biasa dan mode edit) agar pilihan
+            // karyawan dari hasil filter sebelumnya tidak hilang karena muat ulang halaman (PRD-018).
+            function applyCriteria() {
+                clearTimeout(searchTimer);
+                if (isEditingMaster()) masterView = 'candidates';
+                syncSelection();
+                loadScheduleResults();
+            }
+
+            filterForm?.addEventListener('submit', function (event) {
+                event.preventDefault();
+                applyCriteria();
+            });
+
+            document.addEventListener('click', function (event) {
+                if (!event.target.closest('[data-schedule-filter-reset]')) return;
+                event.preventDefault();
+                if (searchInput) searchInput.value = '';
+                filterForm?.querySelectorAll('select').forEach((select) => { select.value = ''; });
+                applyCriteria();
             });
 
             syncSelection();

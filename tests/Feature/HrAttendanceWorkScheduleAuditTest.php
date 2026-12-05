@@ -15,9 +15,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\InstallsAttendanceEventSchema;
+use Tests\Support\InstallsAttendanceMasterMemberSchema;
 use Tests\Support\InstallsFlexibleScheduleSchema;
 
-uses(InstallsAttendanceEventSchema::class, InstallsFlexibleScheduleSchema::class);
+uses(InstallsAttendanceEventSchema::class, InstallsFlexibleScheduleSchema::class, InstallsAttendanceMasterMemberSchema::class);
 
 beforeEach(function () {
     // Fixture SQL manual hanya dipasang pada SQLite sekali pakai milik harness.
@@ -76,6 +77,8 @@ beforeEach(function () {
     Carbon::setTestNow(Carbon::parse('2026-11-09 18:01:00', 'Asia/Jakarta'));
     $this->hr = User::factory()->create(['role' => UserRole::HRD]);
     $this->employee = User::factory()->create(['name' => 'MAWAR AUDIT']);
+    // Master Absensi HR hanya menampilkan anggota Daftar Master Absensi (PRD-014 v2.0).
+    $this->addAttendanceMasterMembers($this->employee);
     $this->location = AttendanceLocation::factory()->create(['latitude' => -6.2, 'longitude' => 106.816666, 'radius_meters' => 100]);
     $this->regular = Shift::factory()->create(['is_wita' => false]);
     $this->night = Shift::factory()->create(['name' => 'Malam Audit', 'is_wita' => false]);

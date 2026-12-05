@@ -474,6 +474,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/hr/work-schedules/update', [WorkScheduleController::class, 'update'])->name('hr.work-schedules.update');
         Route::post('/hr/work-schedules/deactivate', [WorkScheduleController::class, 'deactivate'])->name('hr.work-schedules.deactivate');
         Route::post('/hr/schedules', [ScheduleController::class, 'store'])->name('hr.schedules.store');
+        Route::post('/hr/schedules/attendance-master', [\App\Http\Controllers\HR\AttendanceMasterMemberController::class, 'update'])->name('hr.attendance-master.update');
         Route::get('/hr/schedules/{schedule}/edit', [ScheduleController::class, 'edit'])->name('hr.schedules.edit');
         Route::patch('/hr/schedules/{schedule}/shift', [ScheduleController::class, 'updateShift'])->name('hr.schedules.shift');
         Route::put('/hr/schedules/{schedule}', [ScheduleController::class, 'update'])->name('hr.schedules.update');
